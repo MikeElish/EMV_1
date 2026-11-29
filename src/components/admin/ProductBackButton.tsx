@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { PRODUCTS_RETURN_KEY } from "@/components/admin/products-return";
 
 type Props = {
   /** When true, a confirmation dialog is shown before leaving. */
@@ -16,14 +15,7 @@ export function ProductBackButton({ hasChanges }: Props) {
     if (hasChanges && !confirm("Выход без сохранения. Заполненные поля будут потеряны. Продолжить?")) {
       return;
     }
-    let fromList = false;
-    try {
-      fromList = sessionStorage.getItem(PRODUCTS_RETURN_KEY) !== null;
-    } catch {
-      // ignore unavailable storage
-    }
-    if (fromList && window.history.length > 1) router.back();
-    else router.push("/admin/crm/products");
+    router.push("/admin/crm/products");
   }
 
   return (
