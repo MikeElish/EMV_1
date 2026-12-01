@@ -7,6 +7,10 @@ import { accessDenied, assignedManagerDenied, getMyAccess, ownerOnly, requireSec
 import { setLineStatuses } from "@/lib/order-status";
 import { SHIPPED_STATUSES } from "@/lib/validators/orders";
 import { ORDER_STATUS_OF_SUPPLIER } from "@/lib/validators/supplier-orders";
+import {
+  createSupplierAwaitingPaymentTask,
+  createSupplierDeliveredTask,
+} from "@/lib/task-automation";
 import { orderSheetBase64, orderSheetFileName, type SheetResult } from "@/lib/order-sheet";
 import { addPurchaseFile } from "@/lib/supplier-purchases";
 import { ownerManualInputEnabled } from "@/lib/manual-input";
@@ -311,6 +315,8 @@ export async function updateSupplierOrderStatus(
   const items = await prisma.supplierOrderLine.findMany({
     where: { id: { in: ids } },
     select: {
+      id: true,
+      status: true,
       orderItemId: true,
       orderItem: { select: { id: true, orderId: true, status: true } },
     },
@@ -328,6 +334,16 @@ export async function updateSupplierOrderStatus(
   }
   for (const [orderId, changes] of byOrder) {
     await setLineStatuses(orderId, changes, { notify: true });
+  }
+
+  // Tasks for supplier-order status moves done manually.
+  for (const s of items) {
+    if (s.status === "AWAITING_PAYMENT") {
+      createSupplierAwaitingPaymentTask(s.id).catch((e) => console.error("[supplier-payment-task]", e));
+    }
+    if (s.status === "DELIVERED") {
+      createSupplierDeliveredTask(s.id).catch((e) => console.error("[supplier-delivered-task]", e));
+    }
   }
 
   revalidatePath("/admin/crm/supplier-orders");

@@ -153,6 +153,114 @@ export async function createSupplyTask(orderId: string, supplierOrderNumber: str
   );
 }
 
+export async function createReadyToShipTask(orderId: string) {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { orderNumber: true, managerId: true },
+  });
+  if (!order) return;
+  const assigneeId = await resolveAssignee(order.managerId);
+  if (!assigneeId) return;
+  await ensureEmvTask(
+    {
+      assigneeId,
+      basis: "CUSTOMER_ORDER",
+      kind: "INTERNAL_LOGISTICS",
+      description: `По заказу ${order.orderNumber} позиции готовы к отгрузке. Отгрузите товар.`,
+      sourceType: "ORDER",
+      sourceId: orderId,
+      sourceNumber: order.orderNumber,
+    },
+    { sourceType: "ORDER", sourceId: orderId, kind: "INTERNAL_LOGISTICS", assigneeId }
+  );
+}
+
+export async function createShippedAwaitingPaymentTask(orderId: string) {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { orderNumber: true, managerId: true, paid: true },
+  });
+  if (!order || order.paid) return;
+  const assigneeId = await resolveAssignee(order.managerId);
+  if (!assigneeId) return;
+  await ensureEmvTask(
+    {
+      assigneeId,
+      basis: "CUSTOMER_ORDER",
+      kind: "PAY",
+      description: `По заказу ${order.orderNumber} товар отгружен, требуется оплата.`,
+      sourceType: "ORDER",
+      sourceId: orderId,
+      sourceNumber: order.orderNumber,
+    },
+    { sourceType: "ORDER", sourceId: orderId, kind: "PAY", assigneeId }
+  );
+}
+
+export async function createSupplierAwaitingPaymentTask(lineId: string) {
+  const line = await prisma.supplierOrderLine.findUnique({
+    where: { id: lineId },
+    select: {
+      purchase: { select: { number: true, supplier: { select: { name: true } } } },
+      orderItem: { select: { orderId: true, order: { select: { orderNumber: true, managerId: true } } } },
+    },
+  });
+  if (!line?.purchase) return;
+  const orderId = line.orderItem?.orderId;
+  const managerId = line.orderItem?.order.managerId ?? null;
+  const assigneeId = await resolveAssignee(managerId);
+  if (!assigneeId) return;
+  const supplierOrderNumber = String(line.purchase.number);
+  const description = orderId
+    ? `По заказу поставщику ${supplierOrderNumber} (${line.purchase.supplier.name}) требуется оплата.\nЗаказ покупателя: ${line.orderItem!.order.orderNumber}.`
+    : `По заказу поставщику ${supplierOrderNumber} (${line.purchase.supplier.name}) требуется оплата.`;
+  await ensureEmvTask(
+    {
+      assigneeId,
+      basis: orderId ? "CUSTOMER_ORDER" : "INTERNAL",
+      kind: "PAY",
+      description,
+      sourceType: "SUPPLIER_ORDER_LINE",
+      sourceId: lineId,
+      sourceNumber: supplierOrderNumber,
+    },
+    { sourceType: "SUPPLIER_ORDER_LINE", sourceId: lineId, kind: "PAY", assigneeId }
+  );
+}
+
+export async function createSupplierDeliveredTask(lineId: string) {
+  const line = await prisma.supplierOrderLine.findUnique({
+    where: { id: lineId },
+    select: {
+      purchase: { select: { number: true, supplier: { select: { name: true } } } },
+      orderItem: { select: { orderId: true, order: { select: { orderNumber: true, managerId: true } } } },
+      product: { select: { name: true } },
+      quantity: true,
+    },
+  });
+  if (!line?.purchase) return;
+  const orderId = line.orderItem?.orderId;
+  const managerId = line.orderItem?.order.managerId ?? null;
+  const assigneeId = await resolveAssignee(managerId);
+  if (!assigneeId) return;
+  const supplierOrderNumber = String(line.purchase.number);
+  const description = orderId
+    ? `По заказу поставщику ${supplierOrderNumber} (${line.purchase.supplier.name}) поступил товар: ${line.product.name} — ${line.quantity} шт.\nЗаказ покупателя: ${line.orderItem!.order.orderNumber}. Отгрузите товар.`
+    : `По заказу поставщику ${supplierOrderNumber} (${line.purchase.supplier.name}) поступил товар: ${line.product.name} — ${line.quantity} шт. Примите на склад.`;
+  await ensureEmvTask(
+    {
+      assigneeId,
+      basis: orderId ? "CUSTOMER_ORDER" : "INTERNAL",
+      kind: "INTERNAL_LOGISTICS",
+      description,
+      sourceType: "SUPPLIER_ORDER_LINE",
+      sourceId: lineId,
+      sourceNumber: supplierOrderNumber,
+    },
+    { sourceType: "SUPPLIER_ORDER_LINE", sourceId: lineId, kind: "INTERNAL_LOGISTICS", assigneeId }
+  );
+}
+
 export async function spawnManagerTaskAfterAssignment(orderId: string) {
   const order = await prisma.order.findUnique({
     where: { id: orderId },

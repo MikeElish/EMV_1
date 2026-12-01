@@ -7,7 +7,11 @@ import {
 } from "@/lib/validators/orders";
 import { noticeLineStatusChanges } from "@/lib/order-notifications";
 import { supplierStatusFor } from "@/lib/validators/supplier-orders";
-import { createPaymentTask } from "@/lib/task-automation";
+import {
+  createPaymentTask,
+  createReadyToShipTask,
+  createShippedAwaitingPaymentTask,
+} from "@/lib/task-automation";
 import { priceWithSupplierLogistics } from "@/lib/supplier-pricing";
 import { parseSupplierCurrency } from "@/lib/supplier-currency";
 
@@ -323,6 +327,15 @@ export async function setLineStatuses(
   if (result?.changed.length && notify) {
     await noticeLineStatusChanges(orderId, result.changed);
   }
+
+  // Spawn tasks for meaningful manual status moves.
+  if (result?.changed.length) {
+    const readyToShip = result.changed.some((id) => wanted.get(id) === "READY_TO_SHIP");
+    const shippedAwaitingPayment = result.changed.some((id) => wanted.get(id) === "SHIPPED_AWAITING_PAYMENT");
+    if (readyToShip) createReadyToShipTask(orderId).catch((e) => console.error("[ready-to-ship-task]", e));
+    if (shippedAwaitingPayment) createShippedAwaitingPaymentTask(orderId).catch((e) => console.error("[shipped-awaiting-payment-task]", e));
+  }
+
   return result;
 }
 
