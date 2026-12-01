@@ -1,10 +1,12 @@
 "use server";
 
 import ExcelJS from "exceljs";
+import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { accessDenied } from "@/lib/access-server";
 import { prisma } from "@/lib/prisma";
 import { parseSupplierCurrency, type SupplierCurrency } from "@/lib/supplier-currency";
+import { upsertSupplierOffer, syncSelectedOffer, markSupplierOfferNoOffer } from "@/lib/supplier-offers";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -30,6 +32,43 @@ const num = (v: unknown) => {
   const n = Number(String(v ?? "").replace(/\s/g, "").replace(",", "."));
   return Number.isFinite(n) ? n : NaN;
 };
+
+async function syncPartnerStockOffer(
+  db: Prisma.TransactionClient,
+  productId: string | null | undefined,
+  supplierId: string,
+  price: number | null | undefined,
+  quantity: number | null | undefined
+) {
+  if (!productId || !price || price <= 0) return null;
+
+  const existing = await db.supplierOffer.findFirst({
+    where: { productId, supplierId },
+    orderBy: { priceUpdatedAt: "desc" },
+    select: { quality: true },
+  });
+
+  const saved = await upsertSupplierOffer(
+    db,
+    productId,
+    {
+      supplierId,
+      price,
+      deliveryDays: 0,
+      quality: existing?.quality ?? "Партнёрская сеть",
+      currency: "RUB",
+      quotedPrice: price,
+      exchangeRate: 1,
+      logisticsMarkupPercent: 0,
+      inStock: true,
+      stockQuantity: quantity,
+    },
+    { selectIfNone: true }
+  );
+
+  await syncSelectedOffer(db, productId);
+  return saved;
+}
 
 export async function listPartnerStocks(supplierId?: string | null): Promise<PartnerStockView[]> {
   await accessDenied("warehouse.partner-network", "view");
@@ -63,6 +102,22 @@ export async function getSuppliers() {
   });
 }
 
+function normalizeSku(sku: string) {
+  return sku.toUpperCase().replace(/[\s\-_.\/\\]/g, "");
+}
+
+function findProductBySkuBrand(
+  sku: string,
+  brand: string,
+  products: { id: string; sku: string; brand: string | null }[]
+) {
+  const key = normalizeSku(sku);
+  const candidates = products.filter((p) => normalizeSku(p.sku) === key);
+  if (candidates.length === 0) return null;
+  if (candidates.length === 1) return candidates[0];
+  return candidates.find((p) => (p.brand ?? "").toUpperCase() === brand.toUpperCase()) ?? candidates[0];
+}
+
 export async function savePartnerStock(
   id: string | null,
   data: {
@@ -85,16 +140,26 @@ export async function savePartnerStock(
   const quantity = data.quantity ?? null;
   const price = data.price ?? null;
   const total = data.total ?? (quantity !== null && price !== null ? quantity * price : null);
+  const sku = data.sku?.trim() || null;
+  const brand = data.brand?.trim() || null;
 
+  let productId = data.productId ?? null;
+  if (!productId && sku) {
+    const products = await prisma.product.findMany({ select: { id: true, sku: true, brand: true } });
+    const matched = findProductBySkuBrand(sku, brand ?? "", products);
+    productId = matched?.id ?? null;
+  }
+
+  let partnerStockId = id;
   if (id) {
     await prisma.partnerStock.update({
       where: { id },
       data: {
         supplierId: data.supplierId,
-        productId: data.productId ?? null,
-        brand: data.brand?.trim() || null,
+        productId,
+        brand,
         name: data.name?.trim() || null,
-        sku: data.sku?.trim() || null,
+        sku,
         quantity,
         price,
         total,
@@ -102,20 +167,29 @@ export async function savePartnerStock(
       },
     });
   } else {
-    await prisma.partnerStock.create({
+    const created = await prisma.partnerStock.create({
       data: {
         supplierId: data.supplierId,
-        productId: data.productId ?? null,
-        brand: data.brand?.trim() || null,
+        productId,
+        brand,
         name: data.name?.trim() || null,
-        sku: data.sku?.trim() || null,
+        sku,
         quantity,
         price,
         total,
         source: "MANUAL",
       },
     });
+    partnerStockId = created.id;
   }
+
+  if (partnerStockId && productId && price && price > 0) {
+    const offer = await syncPartnerStockOffer(prisma, productId, data.supplierId, price, quantity);
+    if (offer) {
+      await prisma.partnerStock.update({ where: { id: partnerStockId }, data: { offerId: offer.id } });
+    }
+  }
+
   revalidatePath("/admin/warehouse/partner-network");
   return { ok: true };
 }
@@ -123,7 +197,14 @@ export async function savePartnerStock(
 export async function deletePartnerStock(id: string): Promise<ActionResult> {
   const denied = await accessDenied("warehouse.partner-network");
   if (denied) return denied;
+  const before = await prisma.partnerStock.findUnique({
+    where: { id },
+    select: { productId: true, supplierId: true },
+  });
   await prisma.partnerStock.delete({ where: { id } });
+  if (before?.productId && before.supplierId) {
+    await markSupplierOfferNoOffer(prisma, before.productId, before.supplierId);
+  }
   revalidatePath("/admin/warehouse/partner-network");
   return { ok: true };
 }
@@ -166,8 +247,6 @@ export async function importPartnerStockFile(formData: FormData): Promise<{ ok: 
   }
 
   const products = await prisma.product.findMany({ select: { id: true, sku: true, brand: true } });
-  const bySku = new Map<string, typeof products>();
-  for (const p of products) bySku.set(p.sku.toUpperCase().replace(/[\s\-_.\/\\]/g, ""), [...(bySku.get(p.sku.toUpperCase().replace(/[\s\-_.\/\\]/g, "")) ?? []), p]);
 
   let count = 0;
   await prisma.$transaction(async (tx) => {
@@ -181,9 +260,8 @@ export async function importPartnerStockFile(formData: FormData): Promise<{ ok: 
       if (!sku || !(qty >= 0) || !(priceVal >= 0)) continue;
       const price = kopecks(priceVal);
       const total = Math.round(qty * price);
-      const candidates = bySku.get(sku.toUpperCase().replace(/[\s\-_.\/\\]/g, "")) ?? [];
-      const product = candidates.length === 1 ? candidates[0] : candidates.find((p) => (p.brand ?? "").toUpperCase() === brand.toUpperCase()) ?? null;
-      await tx.partnerStock.upsert({
+      const product = findProductBySkuBrand(sku, brand, products);
+      const partnerStock = await tx.partnerStock.upsert({
         where: { supplierId_sku: { supplierId, sku } },
         create: {
           supplierId,
@@ -204,6 +282,12 @@ export async function importPartnerStockFile(formData: FormData): Promise<{ ok: 
           source: "MANUAL",
         },
       });
+      if (product?.id && price > 0) {
+        const offer = await syncPartnerStockOffer(tx, product.id, supplierId, price, Math.round(qty));
+        if (offer && offer.id !== partnerStock.offerId) {
+          await tx.partnerStock.update({ where: { id: partnerStock.id }, data: { offerId: offer.id } });
+        }
+      }
       count++;
     }
   });
