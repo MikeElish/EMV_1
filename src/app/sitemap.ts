@@ -62,7 +62,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         `/shop/product/${p.slug}`,
         0.6,
         p.updatedAt,
-        p.images.length > 0 ? p.images.slice(0, 1).map((src) => absoluteUrl(src)) : undefined,
+        p.images.length > 0
+          ? p.images.slice(0, 1).map((src) => absoluteUrl(src.replace(/\.jpe?g$/i, ".webp")))
+          : undefined,
       ),
     ),
     ...["/taxi", "/taxi/jobs", "/taxi/fleet", "/taxi/services", "/taxi/about", "/taxi/contacts"].map((p) =>
