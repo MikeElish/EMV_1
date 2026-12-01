@@ -8,6 +8,7 @@ import { CategoryBrowser } from "@/components/shop/CategoryBrowser";
 import { NewArrivalsRotator } from "@/components/shop/NewArrivalsRotator";
 import { rotatorDirections } from "@/lib/shop-rotator";
 import { getShopBrands } from "@/lib/shop-seo";
+import { absoluteUrl, SHOP_NAME } from "@/lib/site";
 import type { ShopCatalogProduct } from "@/lib/shop-types";
 
 export const metadata: Metadata = {
@@ -90,9 +91,28 @@ export default async function ShopHomePage() {
     .sort((a, b) => b.count - a.count)
     .slice(0, 10);
 
+  const websiteLd = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: SHOP_NAME,
+    url: absoluteUrl("/shop"),
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: absoluteUrl("/shop/search?q={search_term_string}"),
+      },
+      "query-input": "required name=search_term_string",
+    },
+  };
+
   return (
     <ShopOffersProvider offers={offers}>
       <>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteLd).replace(/</g, "\\u003c") }}
+        />
         <section className="relative overflow-hidden">
           <video
             className="absolute inset-0 h-full w-full object-cover"

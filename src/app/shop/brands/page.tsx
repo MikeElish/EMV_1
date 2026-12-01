@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ShopLink } from "@/components/shop/ShopLink";
 import { getShopBrands } from "@/lib/shop-seo";
-import { SHOP_CITY_IN } from "@/lib/site";
+import { absoluteUrl, SHOP_CITY_IN } from "@/lib/site";
 
 // The list is built at deploy; refreshed hourly so new brands appear by themselves.
 export const revalidate = 3600;
@@ -24,8 +24,21 @@ export default async function BrandsPage() {
     groups.set(letter, [...(groups.get(letter) ?? []), brand]);
   }
 
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Каталог", item: absoluteUrl("/shop") },
+      { "@type": "ListItem", position: 2, name: "Бренды", item: absoluteUrl("/shop/brands") },
+    ],
+  };
+
   return (
     <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, "\\u003c") }}
+      />
       <nav className="text-sm text-foreground/50">
         <Link href="/shop" className="hover:underline">
           Каталог
