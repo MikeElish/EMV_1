@@ -59,39 +59,45 @@ export const COMPANY_PRICE_TYPE_LABELS: Record<(typeof COMPANY_PRICE_TYPES)[numb
   INDIVIDUAL: "Индивидуальный",
 };
 
-export const companySchema = z
-  .object({
-    name: z.string().trim().min(2, "Минимум 2 символа"),
-    inn: z.string().trim().optional(),
-    kpp: z.string().trim().optional(),
-    ogrn: z.string().trim().optional(),
-    address: z.string().trim().optional(),
-    country: z.string().trim().max(100).optional(),
-    city: z.string().trim().max(120).optional(),
-    hasContract: z.boolean().default(false),
-    isOnlineStore: z.boolean().default(false),
-    contract: z.string().trim().optional(),
-    type: z.string().trim().optional(),
-    managerId: z.string().trim().optional(),
-    paymentType: z.enum(COMPANY_PAYMENT_TYPES).default("PREPAYMENT"),
-    paymentDeferralDays: z.coerce.number().int().positive().optional(),
-    priceType: z.enum(COMPANY_PRICE_TYPES).default("WHOLESALE"),
-    individualMarkup: z.coerce.number().min(0, "Наценка не может быть отрицательной").max(1000).optional(),
-    contactName: z.string().trim().max(120).optional(),
-    contactEmail: z.union([z.literal(""), z.string().trim().email("Некорректный e-mail контактного лица")]).optional(),
-    contactPhone: z.string().trim().max(60).optional(),
-  })
-  .refine((data) => data.paymentType !== "DEFERRED" || !!data.paymentDeferralDays, {
-    message: "Укажите количество дней отсрочки",
-    path: ["paymentDeferralDays"],
-  })
-  .refine((data) => data.priceType !== "INDIVIDUAL" || data.individualMarkup !== undefined, {
-    message: "Укажите индивидуальную наценку, %",
-    path: ["individualMarkup"],
-  });
+const companyBaseSchema = z.object({
+  name: z.string().trim().min(2, "Минимум 2 символа"),
+  inn: z.string().trim().optional(),
+  kpp: z.string().trim().optional(),
+  ogrn: z.string().trim().optional(),
+  address: z.string().trim().optional(),
+  country: z.string().trim().max(100).optional(),
+  city: z.string().trim().max(120).optional(),
+  hasContract: z.boolean().default(false),
+  isOnlineStore: z.boolean().default(false),
+  contract: z.string().trim().optional(),
+  type: z.string().trim().optional(),
+  managerId: z.string().trim().optional(),
+  paymentType: z.enum(COMPANY_PAYMENT_TYPES).default("PREPAYMENT"),
+  paymentDeferralDays: z.coerce.number().int().positive().optional(),
+  priceType: z.enum(COMPANY_PRICE_TYPES).default("WHOLESALE"),
+  individualMarkup: z.coerce.number().min(0, "Наценка не может быть отрицательной").max(1000).optional(),
+  contactName: z.string().trim().max(120).optional(),
+  contactEmail: z.union([z.literal(""), z.string().trim().email("Некорректный e-mail контактного лица")]).optional(),
+  contactPhone: z.string().trim().max(60).optional(),
+});
+
+const companyRefinements = <T extends z.ZodType<{ paymentType: string; paymentDeferralDays?: number | undefined; priceType: string; individualMarkup?: number | undefined }>>(schema: T) =>
+  schema
+    .refine((data) => data.paymentType !== "DEFERRED" || !!data.paymentDeferralDays, {
+      message: "Укажите количество дней отсрочки",
+      path: ["paymentDeferralDays"],
+    })
+    .refine((data) => data.priceType !== "INDIVIDUAL" || data.individualMarkup !== undefined, {
+      message: "Укажите индивидуальную наценку, %",
+      path: ["individualMarkup"],
+    });
+
+export const companySchema = companyRefinements(companyBaseSchema);
 export type CompanyInput = z.infer<typeof companySchema>;
 
-export const companyInfoSchema = companySchema.omit({ hasContract: true, contract: true });
+export const companyInfoSchema = companyRefinements(
+  companyBaseSchema.omit({ hasContract: true, contract: true })
+);
 export type CompanyInfoInput = z.infer<typeof companyInfoSchema>;
 
 export const companyContractSchema = z.object({
