@@ -960,7 +960,15 @@ export function PriceCheckBoard({
                         </>
                       )}
                     </td>
-                    <td className="whitespace-nowrap py-2 pr-4">{days(o.deliveryDays)}</td>
+                    <td className="whitespace-nowrap py-2 pr-4">
+                      {o.inStock ? (
+                        <span className="font-medium text-green-600">
+                          В наличии ({o.stockQuantity ?? "?"} шт.)
+                        </span>
+                      ) : (
+                        days(o.deliveryDays)
+                      )}
+                    </td>
                     <td className="py-2 pr-4">{o.quality ?? "—"}</td>
                     <td className="whitespace-nowrap py-2 pr-4 text-foreground/60">{day(o.priceUpdatedAt)}</td>
                     <td className="py-2 text-right">
