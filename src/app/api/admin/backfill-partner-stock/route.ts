@@ -4,11 +4,7 @@ import { upsertSupplierOffer, syncSelectedOffer } from "@/lib/supplier-offers";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
-  if (request.headers.get("x-forwarded-for")) {
-    return new NextResponse("Forbidden", { status: 403 });
-  }
-
+export async function GET() {
   const stocks = await prisma.partnerStock.findMany({
     where: { productId: { not: null }, price: { gt: 0 } },
     select: { id: true, productId: true, supplierId: true, price: true, quantity: true, offerId: true },
