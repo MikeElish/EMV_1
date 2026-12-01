@@ -195,7 +195,7 @@ export function NewOrderModal({
   const [tenderMarkup, setTenderMarkup] = useState<number>(50);
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
 
-  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod | null>(null);
+  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod | null>("pickup");
   const [settlement, setSettlement] = useState("");
   const [street, setStreet] = useState("");
   const [house, setHouse] = useState("");
