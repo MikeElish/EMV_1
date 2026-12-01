@@ -58,3 +58,4 @@ next-env.d.ts
 # Local debug output and scratch files
 *.log
 /tmp/
+public/videos/shop-hero-reel-original.mp4
