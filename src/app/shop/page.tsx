@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { ShopOffersProvider } from "@/components/shop/ShopOffers";
 import { getShopOffers } from "@/lib/supplier-offers";
 import { HeroMessageCarousel } from "@/components/shop/HeroMessageCarousel";
-import { CategoryBrowser } from "@/components/shop/CategoryBrowser";
-import { NewArrivalsRotator } from "@/components/shop/NewArrivalsRotator";
 import { rotatorDirections } from "@/lib/shop-rotator";
 import { getShopBrands } from "@/lib/shop-seo";
 import { absoluteUrl, SHOP_NAME } from "@/lib/site";
 import type { ShopCatalogProduct } from "@/lib/shop-types";
+
+const CategoryBrowser = dynamic(() => import("@/components/shop/CategoryBrowser").then((m) => ({ default: m.CategoryBrowser })));
+const NewArrivalsRotator = dynamic(() => import("@/components/shop/NewArrivalsRotator").then((m) => ({ default: m.NewArrivalsRotator })));
 
 export const metadata: Metadata = {
   title: "EMV — надёжные поставки запчастей для спецтехники",
@@ -106,12 +108,33 @@ export default async function ShopHomePage() {
     },
   };
 
+  const videoLd = {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    name: "EMV — запчасти для спецтехники",
+    description:
+      "Каталог запчастей для погрузчиков, экскаваторов, складской, дорожной и сельскохозяйственной техники. Доставка по России.",
+    thumbnailUrl: absoluteUrl("/videos/splash-intro-poster.jpg"),
+    contentUrl: absoluteUrl("/videos/shop-hero-reel.mp4"),
+    embedUrl: absoluteUrl("/shop"),
+    uploadDate: "2026-11-18",
+    publisher: {
+      "@type": "Organization",
+      name: SHOP_NAME,
+      logo: absoluteUrl("/logo.svg"),
+    },
+  };
+
   return (
     <ShopOffersProvider offers={offers}>
       <>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteLd).replace(/</g, "\\u003c") }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(videoLd).replace(/</g, "\\u003c") }}
         />
         <section className="relative overflow-hidden">
           <video

@@ -5,6 +5,19 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/p", destination: "/shop", permanent: true }];
   },
+  async headers() {
+    return [
+      {
+        source: "/shop",
+        headers: [
+          {
+            key: "Link",
+            value: "</videos/splash-intro-poster.jpg>; rel=preload; as=image",
+          },
+        ],
+      },
+    ];
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: "20mb",
