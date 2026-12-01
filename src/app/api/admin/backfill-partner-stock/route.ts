@@ -5,9 +5,7 @@ import { upsertSupplierOffer, syncSelectedOffer } from "@/lib/supplier-offers";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const host = request.headers.get("host");
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded || (host !== "localhost:3000" && host !== "127.0.0.1:3000")) {
+  if (request.headers.get("x-forwarded-for")) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
