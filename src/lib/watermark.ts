@@ -36,6 +36,6 @@ export async function applyWatermark(input: Buffer): Promise<Buffer> {
 
   return sharp(photo.data)
     .composite([{ input: tile, tile: true, blend: "over" }])
-    .jpeg({ quality: 85 })
+    .webp({ quality: 90 })
     .toBuffer();
 }

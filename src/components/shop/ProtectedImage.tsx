@@ -9,7 +9,9 @@ export function ProtectedImage({
   alt: string;
   className?: string;
 }) {
-  return (
+  const webpSrc = src.match(/\.jpe?g$/i) ? src.replace(/\.jpe?g$/i, ".webp") : null;
+
+  const img = (
     // eslint-disable-next-line @next/next/no-img-element -- external Blob URL, no next.config domain to wire up
     <img
       src={src}
@@ -20,5 +22,14 @@ export function ProtectedImage({
       onContextMenu={(e) => e.preventDefault()}
       className={className}
     />
+  );
+
+  if (!webpSrc) return img;
+
+  return (
+    <picture>
+      <source srcSet={webpSrc} type="image/webp" />
+      {img}
+    </picture>
   );
 }

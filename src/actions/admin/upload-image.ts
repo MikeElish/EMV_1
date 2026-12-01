@@ -26,7 +26,7 @@ export async function uploadProductImage(formData: FormData): Promise<UploadImag
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
     const watermarked = await applyWatermark(buffer);
-    const url = await uploadWatermarkedImage(watermarked, `${crypto.randomUUID()}.jpg`);
+    const url = await uploadWatermarkedImage(watermarked, `${crypto.randomUUID()}.webp`);
     return { ok: true, url };
   } catch {
     return { ok: false, error: "Не удалось обработать изображение" };
