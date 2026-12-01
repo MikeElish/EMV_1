@@ -116,14 +116,16 @@ export default async function ShopHomePage() {
         <section className="relative overflow-hidden">
           <video
             className="absolute inset-0 h-full w-full object-cover"
-            src="/videos/shop-hero-reel.mp4"
             poster="/videos/splash-intro-poster.jpg"
             autoPlay
             muted
             loop
             playsInline
             preload="metadata"
-          />
+          >
+            <source src="/videos/shop-hero-reel-mobile.mp4" media="(max-width: 768px)" />
+            <source src="/videos/shop-hero-reel.mp4" />
+          </video>
           <div className="absolute inset-0 bg-black/55" />
 
           <div className="relative mx-auto flex min-h-[220px] max-w-6xl items-center px-4 pb-12 pt-36 sm:min-h-[240px] sm:px-6 sm:pb-16 sm:pt-32">
