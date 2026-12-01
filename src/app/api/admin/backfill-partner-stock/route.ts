@@ -1,7 +1,16 @@
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { upsertSupplierOffer, syncSelectedOffer } from "@/lib/supplier-offers";
 
-async function main() {
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const host = request.headers.get("host");
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded || (host !== "localhost:3000" && host !== "127.0.0.1:3000")) {
+    return new NextResponse("Forbidden", { status: 403 });
+  }
+
   const stocks = await prisma.partnerStock.findMany({
     where: { productId: { not: null }, price: { gt: 0 } },
     select: { id: true, productId: true, supplierId: true, price: true, quantity: true, offerId: true },
@@ -47,10 +56,7 @@ async function main() {
     }
 
     processed++;
-    console.log(`processed ${processed}/${stocks.length}: product ${stock.productId}, supplier ${stock.supplierId}`);
   }
 
-  console.log(`\nDone: ${processed} offers synced, ${skipped} skipped`);
+  return NextResponse.json({ processed, skipped, total: stocks.length });
 }
-
-main();
