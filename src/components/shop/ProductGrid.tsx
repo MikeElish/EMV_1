@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import type { Product } from "@prisma/client";
 import { ProductCard } from "@/components/shop/ProductCard";
 
@@ -32,9 +33,11 @@ function ListIcon() {
 export function ProductGrid({
   products,
   title,
+  topLeft,
 }: {
   products: Product[];
   title?: string;
+  topLeft?: ReactNode;
 }) {
   const [layout, setLayout] = useState<Layout>("grid");
 
@@ -60,8 +63,13 @@ export function ProductGrid({
 
   return (
     <div>
-      <div className={`mb-4 flex items-center gap-1 ${title ? "justify-between" : "justify-end"}`}>
-        {title && <h2 className="text-xl font-semibold">{title}</h2>}
+      <div className="mb-4 flex items-center justify-between gap-4">
+        {(title || topLeft) && (
+          <div className="flex items-center gap-4">
+            {title && <h2 className="text-xl font-semibold">{title}</h2>}
+            {topLeft}
+          </div>
+        )}
         <div className="flex gap-1">
           <button
             type="button"

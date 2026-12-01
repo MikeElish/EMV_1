@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { ProductGrid } from "@/components/shop/ProductGrid";
+import { ProductSearchGrid } from "@/components/shop/ProductSearchGrid";
 import { ShopLink } from "@/components/shop/ShopLink";
 import { ShopOffersProvider } from "@/components/shop/ShopOffers";
 import { getShopOffers } from "@/lib/supplier-offers";
@@ -106,7 +106,7 @@ export default async function BrandPage({ params }: PageProps<"/shop/brands/[slu
         </div>
 
         <div className="mt-8">
-          <ProductGrid products={products} />
+          <ProductSearchGrid products={products} />
         </div>
       </section>
     </ShopOffersProvider>

@@ -4,7 +4,7 @@ import { absoluteUrl, positions, SHOP_CITY_IN, SHOP_NAME } from "@/lib/site";
 import { ShopOffersProvider } from "@/components/shop/ShopOffers";
 import { getShopOffers } from "@/lib/supplier-offers";
 import { prisma } from "@/lib/prisma";
-import { ProductGrid } from "@/components/shop/ProductGrid";
+import { ProductSearchGrid } from "@/components/shop/ProductSearchGrid";
 import { ShopLink } from "@/components/shop/ShopLink";
 
 type Attributes = { machineType?: string } | null;
@@ -169,7 +169,7 @@ export default async function CategoryPage({
           <p className="mt-10 text-foreground/60">Нет товаров, подходящих под выбранные фильтры.</p>
         ) : (
           <div className="mt-8">
-            <ProductGrid products={products} />
+            <ProductSearchGrid products={products} />
           </div>
         )}
       </section>

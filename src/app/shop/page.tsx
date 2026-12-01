@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { ShopOffersProvider } from "@/components/shop/ShopOffers";
 import { getShopOffers } from "@/lib/supplier-offers";
@@ -6,9 +7,13 @@ import { HeroMessageCarousel } from "@/components/shop/HeroMessageCarousel";
 import { CategoryBrowser } from "@/components/shop/CategoryBrowser";
 import { NewArrivalsRotator } from "@/components/shop/NewArrivalsRotator";
 import { rotatorDirections } from "@/lib/shop-rotator";
+import { getShopBrands } from "@/lib/shop-seo";
 import type { ShopCatalogProduct } from "@/lib/shop-types";
 
 export const metadata: Metadata = {
+  title: "EMV — надёжные поставки запчастей для спецтехники",
+  description:
+    "EMV: больше, чем просто запчасти. Подбираем запчасти для погрузчиков, экскаваторов, складской, дорожной и сельскохозяйственной техники. В наличии на складе в Санкт-Петербурге, доставка по России.",
   alternates: { canonical: "/shop" },
 };
 
@@ -25,8 +30,34 @@ const CATALOG_SELECT = {
   newArrivalAt: true,
 } satisfies Record<keyof ShopCatalogProduct, true>;
 
+const POPULAR_CATEGORY_SLUGS = [
+  "pin",
+  "engine",
+  "filters",
+  "brake",
+  "bearings",
+  "seals",
+  "radiators",
+  "transmission",
+  "belts",
+  "drive",
+];
+
+const POPULAR_BRAND_NAMES = [
+  "TOYOTA",
+  "HYUNDAI",
+  "CATERPILLAR",
+  "VOLVO",
+  "JUNGHEINRICH",
+  "SANY",
+  "SDLG",
+  "KOMATSU",
+  "BOBCAT",
+  "HANGCHA",
+];
+
 export default async function ShopHomePage() {
-  const [categories, allActiveProducts] = await Promise.all([
+  const [categories, rotatorProducts, brands] = await Promise.all([
     prisma.category.findMany({
       where: { isActive: true },
       orderBy: { name: "asc" },
@@ -35,8 +66,10 @@ export default async function ShopHomePage() {
     prisma.product.findMany({
       where: { isActive: true },
       select: CATALOG_SELECT,
-      orderBy: { name: "asc" },
+      orderBy: { newArrivalAt: "desc" },
+      take: 200,
     }),
+    getShopBrands(),
   ]);
 
   const browserCategories = categories.map((c) => ({
@@ -46,10 +79,16 @@ export default async function ShopHomePage() {
     count: c._count.products,
   }));
 
-  const catalogProducts = allActiveProducts as unknown as ShopCatalogProduct[];
-  const rotatorProducts = catalogProducts.slice(0, 200);
+  const catalogProducts = rotatorProducts as unknown as ShopCatalogProduct[];
+  const rotatorDirectionsData = rotatorDirections(catalogProducts, { maxItems: 50 });
+  const rotatorProductIds = catalogProducts.map((p) => p.id);
+  const offers = await getShopOffers(rotatorProductIds);
 
-  const offers = await getShopOffers(catalogProducts.map((p) => p.id));
+  const popularCategories = browserCategories.filter((c) => POPULAR_CATEGORY_SLUGS.includes(c.slug)).slice(0, 10);
+  const popularBrands = brands
+    .filter((b) => POPULAR_BRAND_NAMES.includes(b.name.toUpperCase()))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 10);
 
   return (
     <ShopOffersProvider offers={offers}>
@@ -58,10 +97,12 @@ export default async function ShopHomePage() {
           <video
             className="absolute inset-0 h-full w-full object-cover"
             src="/videos/shop-hero-reel.mp4"
+            poster="/videos/splash-intro-poster.jpg"
             autoPlay
             muted
             loop
             playsInline
+            preload="metadata"
           />
           <div className="absolute inset-0 bg-black/55" />
 
@@ -70,12 +111,67 @@ export default async function ShopHomePage() {
           </div>
         </section>
 
+        <section className="mx-auto max-w-6xl px-4 pt-8 sm:px-6">
+          <div className="mb-8 text-center sm:text-left">
+            <h1 className="text-2xl font-bold sm:text-3xl">EMV — надёжные поставки запчастей для спецтехники</h1>
+            <p className="mt-3 max-w-3xl text-foreground/70">
+              EMV: больше, чем просто запчасти. Мы обеспечиваем бесперебойную работу вашей спецтехники.
+              Наши специалисты проверяют совместимость деталей, подбирают аналоги с учётом условий
+              эксплуатации и сопровождают заказ от заявки до приёмки. В наличии — востребованные позиции,
+              под заказ — редкие комплектующие.
+            </p>
+            <p className="mt-3 max-w-3xl text-foreground/70">
+              EMV: запчасти для спецтехники — быстро, точно, надёжно. Подберём и доставим по всей России.
+            </p>
+          </div>
+
+          {popularCategories.length > 0 && (
+            <details className="mb-6 group">
+              <summary className="mb-3 cursor-pointer list-none text-lg font-semibold transition-colors hover:text-green-400">
+                <span className="mr-2 inline-block transition-transform group-open:rotate-90">▶</span>
+                Популярные категории
+              </summary>
+              <div className="flex flex-wrap gap-2">
+                {popularCategories.map((c) => (
+                  <Link
+                    key={c.id}
+                    href={`/shop/categories/${c.slug}`}
+                    className="rounded-full border border-foreground/20 px-4 py-2 text-sm transition-colors hover:border-green-400 hover:bg-green-400/10"
+                  >
+                    {c.name} <span className="text-foreground/50">({c.count})</span>
+                  </Link>
+                ))}
+              </div>
+            </details>
+          )}
+
+          {popularBrands.length > 0 && (
+            <details className="mb-6 group">
+              <summary className="mb-3 cursor-pointer list-none text-lg font-semibold transition-colors hover:text-green-400">
+                <span className="mr-2 inline-block transition-transform group-open:rotate-90">▶</span>
+                Популярные бренды
+              </summary>
+              <div className="flex flex-wrap gap-2">
+                {popularBrands.map((b) => (
+                  <Link
+                    key={b.slug}
+                    href={`/shop/brands/${b.slug}`}
+                    className="rounded-full border border-foreground/20 px-4 py-2 text-sm transition-colors hover:border-green-400 hover:bg-green-400/10"
+                  >
+                    {b.name} <span className="text-foreground/50">({b.count})</span>
+                  </Link>
+                ))}
+              </div>
+            </details>
+          )}
+        </section>
+
         <section className="mx-auto max-w-6xl px-4 pt-2 sm:px-6">
-          <CategoryBrowser categories={browserCategories} products={catalogProducts} />
+          <CategoryBrowser categories={browserCategories} />
         </section>
 
         <section className="mx-auto max-w-6xl px-4 pb-16 pt-4 sm:px-6">
-          <NewArrivalsRotator directions={rotatorDirections(rotatorProducts, { maxItems: 50 })} />
+          <NewArrivalsRotator directions={rotatorDirectionsData} />
         </section>
       </>
     </ShopOffersProvider>

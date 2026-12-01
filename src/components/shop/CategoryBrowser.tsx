@@ -1,13 +1,14 @@
 "use client";
 
 import { useEscape } from "@/lib/use-escape";
-import { useEffect, useMemo, useRef, useState, type WheelEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback, type WheelEvent } from "react";
 import { ProductQuickViewModal } from "@/components/shop/ProductQuickViewModal";
 import { RowOrderButton } from "@/components/shop/RowOrderButton";
-import { OfferPrice, OffersDropdown, useProductOffers } from "@/components/shop/ShopOffers";
+import { OfferPrice, OffersDropdown, ShopOffersProvider, useProductOffers } from "@/components/shop/ShopOffers";
 import { StockBadge } from "@/components/shop/StockBadge";
 import { BRANDS } from "@/content/brands";
 import type { ShopCatalogProduct } from "@/lib/shop-types";
+import type { ShopOffer } from "@/lib/shop-offer";
 
 export type BrowserCategory = {
   id: string;
@@ -27,17 +28,6 @@ const NOMINAL_CARD_HEIGHT = 76;
 
 type SortOption = "default" | "price_asc" | "price_desc" | "name_asc" | "name_desc" | "sku";
 
-const SORT_COMPARATORS: Record<
-  Exclude<SortOption, "default">,
-  (a: ShopCatalogProduct, b: ShopCatalogProduct) => number
-> = {
-  price_asc: (a, b) => a.price - b.price,
-  price_desc: (a, b) => b.price - a.price,
-  name_asc: (a, b) => a.name.localeCompare(b.name, "ru"),
-  name_desc: (a, b) => b.name.localeCompare(a.name, "ru"),
-  sku: (a, b) => a.sku.localeCompare(b.sku, undefined, { numeric: true, sensitivity: "base" }),
-};
-
 const SORT_LABELS: Record<SortOption, string> = {
   default: "По умолчанию",
   price_asc: "Дешевле",
@@ -48,13 +38,7 @@ const SORT_LABELS: Record<SortOption, string> = {
 };
 const SORT_OPTIONS = Object.keys(SORT_LABELS) as SortOption[];
 
-export function CategoryBrowser({
-  categories,
-  products,
-}: {
-  categories: BrowserCategory[];
-  products: ShopCatalogProduct[];
-}) {
+export function CategoryBrowser({ categories }: { categories: BrowserCategory[] }) {
   const [scrollIndex, setScrollIndex] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -67,6 +51,14 @@ export function CategoryBrowser({
   const [brandQuery, setBrandQuery] = useState("");
   const [brandMenuOpen, setBrandMenuOpen] = useState(false);
   const brandMenuRef = useRef<HTMLDivElement>(null);
+
+  const [products, setProducts] = useState<ShopCatalogProduct[]>([]);
+  const [offers, setOffers] = useState<Record<string, ShopOffer[]>>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!sortMenuOpen) return;
@@ -136,270 +128,319 @@ export function CategoryBrowser({
     setSelectedId((prev) => (prev === id ? null : id));
   }
 
-  // Nothing to show until the shopper picks a category, a brand, or both.
   const hasActiveFilter = selectedId !== null || brand !== null;
 
-  const selectedProducts = useMemo(() => {
-    if (!hasActiveFilter) return [];
-    const q = search.trim().toLowerCase();
-    const filtered = products.filter((p) => {
-      if (selectedId && p.categoryId !== selectedId) return false;
-      if (brand && p.brand !== brand) return false;
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        (p.brand ?? "").toLowerCase().includes(q)
-      );
-    });
+  const fetchProducts = useCallback(
+    async (params: { categoryId?: string; brand?: string; search?: string; sort: SortOption }) => {
+      if (abortRef.current) abortRef.current.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setLoading(true);
+      setError(null);
+      try {
+        const qs = new URLSearchParams();
+        if (params.categoryId) qs.set("categoryId", params.categoryId);
+        if (params.brand) qs.set("brand", params.brand);
+        if (params.search) qs.set("search", params.search);
+        qs.set("sort", params.sort);
+        const res = await fetch(`/api/shop/category-products?${qs.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error("Не удалось загрузить товары");
+        const data = (await res.json()) as ShopCatalogProduct[];
+        setProducts(data);
+        if (data.length > 0) {
+          const ids = data.map((p) => p.id).join(",");
+          fetch(`/api/shop/offers?ids=${encodeURIComponent(ids)}`, { signal: controller.signal })
+            .then((r) => (r.ok ? r.json() : {}))
+            .then((o: Record<string, ShopOffer[]>) => {
+              if (!controller.signal.aborted) setOffers(o);
+            })
+            .catch(() => {
+              // Offers are optional for the list view.
+            });
+        } else {
+          setOffers({});
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(err instanceof Error ? err.message : "Ошибка загрузки");
+        setProducts([]);
+        setOffers({});
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
 
-    const sorted =
-      sortOption === "default" ? filtered : [...filtered].sort(SORT_COMPARATORS[sortOption]);
-
-    // In-stock items (own or partner) always lead the list, out-of-order status aside; the
-    // chosen sort still governs the order within each of the two groups.
-    return [...sorted.filter((p) => p.stock > 0 || p.partnerStock > 0), ...sorted.filter((p) => p.stock <= 0 && p.partnerStock <= 0)];
-  }, [hasActiveFilter, selectedId, brand, products, search, sortOption]);
+  // Load products when filters change. Debounce the search input.
+  useEffect(() => {
+    if (!hasActiveFilter) {
+      setProducts([]);
+      setOffers({});
+      return;
+    }
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    searchDebounceRef.current = setTimeout(() => {
+      fetchProducts({
+        categoryId: selectedId ?? undefined,
+        brand: brand ?? undefined,
+        search: search.trim() || undefined,
+        sort: sortOption,
+      });
+    }, search.trim() ? 300 : 0);
+    return () => {
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    };
+  }, [hasActiveFilter, selectedId, brand, search, sortOption, fetchProducts]);
 
   return (
-    <div>
-      <div className="mb-2 flex flex-col gap-6 sm:flex-row">
-        <div className="flex items-center justify-between gap-3 sm:w-1/3">
-          <h2 className="text-xl font-semibold">Каталог товаров</h2>
+    <ShopOffersProvider offers={offers}>
+      <div>
+        <div className="mb-2 flex flex-col gap-6 sm:flex-row">
+          <div className="flex items-center justify-between gap-3 sm:w-1/3">
+            <h2 className="text-xl font-semibold">Каталог товаров</h2>
 
-          <div ref={brandMenuRef} className="relative">
-            <input
-              type="text"
-              value={brandQuery}
-              onChange={(e) => {
-                const value = e.target.value;
-                setBrandQuery(value);
-                setBrandMenuOpen(true);
-                // Editing away from the selected brand (including clearing
-                // the field) drops the active filter right away, instead of
-                // waiting for a new option to be picked.
-                if (value !== brand) setBrand(null);
-              }}
-              onFocus={() => setBrandMenuOpen(true)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && brandOptions.length > 0) {
-                  selectBrand(brandOptions[0]);
-                } else if (e.key === "Escape" && brandMenuOpen) {
-                  e.preventDefault();
-                  setBrandMenuOpen(false);
-                }
-              }}
-              placeholder="Выбор бренда"
-              aria-haspopup="listbox"
-              aria-expanded={brandMenuOpen}
-              className="w-36 rounded-md border border-foreground/20 bg-transparent px-3 py-1.5 text-sm outline-none focus:border-foreground/50 sm:w-40"
-            />
+            <div ref={brandMenuRef} className="relative">
+              <input
+                type="text"
+                value={brandQuery}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setBrandQuery(value);
+                  setBrandMenuOpen(true);
+                  if (value !== brand) setBrand(null);
+                }}
+                onFocus={() => setBrandMenuOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && brandOptions.length > 0) {
+                    selectBrand(brandOptions[0]);
+                  } else if (e.key === "Escape" && brandMenuOpen) {
+                    e.preventDefault();
+                    setBrandMenuOpen(false);
+                  }
+                }}
+                placeholder="Выбор бренда"
+                aria-haspopup="listbox"
+                aria-expanded={brandMenuOpen}
+                className="w-36 rounded-md border border-foreground/20 bg-transparent px-3 py-1.5 text-sm outline-none focus:border-foreground/50 sm:w-40"
+              />
 
-            <div
-              role="listbox"
-              className={`scroll-transparent absolute right-0 top-full z-20 mt-1 max-h-64 w-56 overflow-y-auto rounded-md border border-foreground/10 bg-transparent shadow-lg backdrop-blur-sm transition-all duration-150 ${
-                brandMenuOpen
-                  ? "translate-y-0 opacity-100"
-                  : "pointer-events-none -translate-y-1 opacity-0"
-              }`}
-            >
-              <button
-                type="button"
-                role="option"
-                aria-selected={brand === null}
-                onClick={() => selectBrand(null)}
-                className={`block w-full px-3 py-2 text-left text-sm hover:bg-foreground/10 ${
-                  brand === null ? "font-semibold" : ""
+              <div
+                role="listbox"
+                className={`scroll-transparent absolute right-0 top-full z-20 mt-1 max-h-64 w-56 overflow-y-auto rounded-md border border-foreground/10 bg-transparent shadow-lg backdrop-blur-sm transition-all duration-150 ${
+                  brandMenuOpen
+                    ? "translate-y-0 opacity-100"
+                    : "pointer-events-none -translate-y-1 opacity-0"
                 }`}
               >
-                Выбор бренда
-              </button>
-              {brandOptions.map((b) => (
                 <button
-                  key={b}
                   type="button"
                   role="option"
-                  aria-selected={brand === b}
-                  onClick={() => selectBrand(b)}
+                  aria-selected={brand === null}
+                  onClick={() => selectBrand(null)}
                   className={`block w-full px-3 py-2 text-left text-sm hover:bg-foreground/10 ${
-                    brand === b ? "font-semibold" : ""
+                    brand === null ? "font-semibold" : ""
                   }`}
                 >
-                  {b}
+                  Выбор бренда
                 </button>
-              ))}
-              {brandOptions.length === 0 && (
-                <p className="px-3 py-2 text-sm text-foreground/40">Бренд не найден</p>
+                {brandOptions.map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    role="option"
+                    aria-selected={brand === b}
+                    onClick={() => selectBrand(b)}
+                    className={`block w-full px-3 py-2 text-left text-sm hover:bg-foreground/10 ${
+                      brand === b ? "font-semibold" : ""
+                    }`}
+                  >
+                    {b}
+                  </button>
+                ))}
+                {brandOptions.length === 0 && (
+                  <p className="px-3 py-2 text-sm text-foreground/40">Бренд не найден</p>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-3 sm:w-2/3">
+            <div ref={sortMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setSortMenuOpen((v) => !v)}
+                aria-haspopup="listbox"
+                aria-expanded={sortMenuOpen}
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-foreground/20 bg-transparent px-3 py-1.5 text-sm outline-none focus:border-foreground/50"
+              >
+                {SORT_LABELS[sortOption]}
+                <span className="text-foreground/40">▾</span>
+              </button>
+
+              <div
+                role="listbox"
+                className={`absolute left-0 top-full z-20 mt-1 w-40 overflow-hidden rounded-md border border-foreground/10 bg-transparent shadow-lg backdrop-blur-sm transition-all duration-150 ${
+                  sortMenuOpen
+                    ? "translate-y-0 opacity-100"
+                    : "pointer-events-none -translate-y-1 opacity-0"
+                }`}
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    role="option"
+                    aria-selected={opt === sortOption}
+                    onClick={() => {
+                      setSortOption(opt);
+                      setSortMenuOpen(false);
+                    }}
+                    className={`block w-full px-3 py-2 text-left text-sm hover:bg-foreground/10 ${
+                      opt === sortOption ? "font-semibold" : ""
+                    }`}
+                  >
+                    {SORT_LABELS[opt]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Поиск по списку"
+              className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-transparent px-3 py-1.5 text-right text-sm outline-none focus:border-foreground/50 sm:w-56 sm:flex-none"
+            />
+          </div>
+        </div>
+
+        {/* Phones: the categories as a row of chips to swipe through. */}
+        <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:hidden" role="group" aria-label="Категории">
+          {categories.map((category) => {
+            const isSelected = selectedId === category.id;
+            return (
+              <button
+                key={category.id}
+                type="button"
+                onClick={() => toggleSelect(category.id)}
+                aria-pressed={isSelected}
+                className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-sm transition-colors ${
+                  isSelected ? "border-green-400 bg-green-400/10 font-medium" : "border-foreground/20"
+                }`}
+              >
+                {category.name} <span className="text-foreground/50">{category.count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col gap-6 sm:flex-row">
+          <div className="hidden sm:block sm:w-1/3">
+            <div
+              onWheel={handleWheel}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setSelectedId(null);
+              }}
+              className="relative overflow-hidden rounded-lg border border-foreground/10 bg-transparent"
+              style={{ height: PRODUCT_AREA_HEIGHT }}
+            >
+              <div
+                className="transition-transform duration-300 ease-out"
+                style={{ transform: `translateY(-${scrollIndex * cardHeight}px)` }}
+              >
+                {categories.map((category) => {
+                  const isSelected = selectedId === category.id;
+                  return (
+                    <button
+                      key={category.id}
+                      type="button"
+                      onClick={() => toggleSelect(category.id)}
+                      style={{ height: cardHeight }}
+                      className={`flex w-full flex-col items-start justify-center border-2 px-4 text-left transition-colors ${
+                        isSelected
+                          ? "border-green-400 bg-green-400/5"
+                          : "border-transparent hover:bg-foreground/5"
+                      }`}
+                    >
+                      <span className="font-medium">{category.name}</span>
+                      <span className="text-xs text-foreground/50">{category.count} товаров</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {categories.length > visibleCount && (
+              <div className="mt-2 flex justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => scrollBy(-1)}
+                  disabled={scrollIndex === 0}
+                  aria-label="Прокрутить категории вверх"
+                  className="rounded-full border border-foreground/10 px-3 py-1 text-foreground/30 transition-colors hover:text-foreground disabled:opacity-30"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollBy(1)}
+                  disabled={scrollIndex === maxScrollIndex}
+                  aria-label="Прокрутить категории вниз"
+                  className="rounded-full border border-foreground/10 px-3 py-1 text-foreground/30 transition-colors hover:text-foreground disabled:opacity-30"
+                >
+                  ↓
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="sm:w-2/3">
+            <div
+              className="scroll-transparent overflow-y-auto rounded-lg border border-foreground/10 bg-transparent"
+              style={{
+                height: PRODUCT_AREA_HEIGHT,
+                overscrollBehavior: "contain",
+              }}
+            >
+              {!hasActiveFilter ? (
+                <div className="flex h-full items-center justify-center">
+                  <span className="animate-pulse text-foreground/40">Выберите категорию</span>
+                </div>
+              ) : loading ? (
+                <div className="flex h-full items-center justify-center">
+                  <span className="animate-pulse text-foreground/40">Загрузка...</span>
+                </div>
+              ) : error ? (
+                <div className="flex h-full items-center justify-center">
+                  <span className="text-red-400">{error}</span>
+                </div>
+              ) : products.length === 0 ? (
+                <div className="flex h-full items-center justify-center">
+                  <span className="text-foreground/40">Товар отсутствует</span>
+                </div>
+              ) : (
+                products.map((product) => (
+                  <BrowserRow
+                    key={product.id}
+                    product={product}
+                    onQuickView={() => setQuickViewProduct(product)}
+                  />
+                ))
               )}
             </div>
           </div>
         </div>
-        <div className="flex items-center justify-between gap-3 sm:w-2/3">
-          <div ref={sortMenuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setSortMenuOpen((v) => !v)}
-              aria-haspopup="listbox"
-              aria-expanded={sortMenuOpen}
-              className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-foreground/20 bg-transparent px-3 py-1.5 text-sm outline-none focus:border-foreground/50"
-            >
-              {SORT_LABELS[sortOption]}
-              <span className="text-foreground/40">▾</span>
-            </button>
 
-            <div
-              role="listbox"
-              className={`absolute left-0 top-full z-20 mt-1 w-40 overflow-hidden rounded-md border border-foreground/10 bg-transparent shadow-lg backdrop-blur-sm transition-all duration-150 ${
-                sortMenuOpen
-                  ? "translate-y-0 opacity-100"
-                  : "pointer-events-none -translate-y-1 opacity-0"
-              }`}
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  role="option"
-                  aria-selected={opt === sortOption}
-                  onClick={() => {
-                    setSortOption(opt);
-                    setSortMenuOpen(false);
-                  }}
-                  className={`block w-full px-3 py-2 text-left text-sm hover:bg-foreground/10 ${
-                    opt === sortOption ? "font-semibold" : ""
-                  }`}
-                >
-                  {SORT_LABELS[opt]}
-                </button>
-              ))}
-            </div>
-          </div>
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Поиск по списку"
-            className="min-w-0 flex-1 rounded-md border border-foreground/20 bg-transparent px-3 py-1.5 text-right text-sm outline-none focus:border-foreground/50 sm:w-56 sm:flex-none"
+        {quickViewProduct && (
+          <ProductQuickViewModal
+            product={quickViewProduct}
+            onRequestClose={() => setQuickViewProduct(null)}
           />
-        </div>
+        )}
       </div>
-
-      {/* Phones: the categories as a row of chips to swipe through. */}
-      <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:hidden" role="group" aria-label="Категории">
-        {categories.map((category) => {
-          const isSelected = selectedId === category.id;
-          return (
-            <button
-              key={category.id}
-              type="button"
-              onClick={() => toggleSelect(category.id)}
-              aria-pressed={isSelected}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-sm transition-colors ${
-                isSelected ? "border-green-400 bg-green-400/10 font-medium" : "border-foreground/20"
-              }`}
-            >
-              {category.name} <span className="text-foreground/50">{category.count}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex flex-col gap-6 sm:flex-row">
-        <div className="hidden sm:block sm:w-1/3">
-          <div
-            onWheel={handleWheel}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setSelectedId(null);
-            }}
-            className="relative overflow-hidden rounded-lg border border-foreground/10 bg-transparent"
-            style={{ height: PRODUCT_AREA_HEIGHT }}
-          >
-            <div
-              className="transition-transform duration-300 ease-out"
-              style={{ transform: `translateY(-${scrollIndex * cardHeight}px)` }}
-            >
-              {categories.map((category) => {
-                const isSelected = selectedId === category.id;
-                return (
-                  <button
-                    key={category.id}
-                    type="button"
-                    onClick={() => toggleSelect(category.id)}
-                    style={{ height: cardHeight }}
-                    className={`flex w-full flex-col items-start justify-center border-2 px-4 text-left transition-colors ${
-                      isSelected
-                        ? "border-green-400 bg-green-400/5"
-                        : "border-transparent hover:bg-foreground/5"
-                    }`}
-                  >
-                    <span className="font-medium">{category.name}</span>
-                    <span className="text-xs text-foreground/50">{category.count} товаров</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {categories.length > visibleCount && (
-            <div className="mt-2 flex justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => scrollBy(-1)}
-                disabled={scrollIndex === 0}
-                aria-label="Прокрутить категории вверх"
-                className="rounded-full border border-foreground/10 px-3 py-1 text-foreground/30 transition-colors hover:text-foreground disabled:opacity-30"
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollBy(1)}
-                disabled={scrollIndex === maxScrollIndex}
-                aria-label="Прокрутить категории вниз"
-                className="rounded-full border border-foreground/10 px-3 py-1 text-foreground/30 transition-colors hover:text-foreground disabled:opacity-30"
-              >
-                ↓
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="sm:w-2/3">
-          <div
-            className="scroll-transparent overflow-y-auto rounded-lg border border-foreground/10 bg-transparent"
-            style={{
-              height: PRODUCT_AREA_HEIGHT,
-              overscrollBehavior: "contain",
-            }}
-          >
-            {!hasActiveFilter ? (
-              <div className="flex h-full items-center justify-center">
-                <span className="animate-pulse text-foreground/40">Выберите категорию</span>
-              </div>
-            ) : selectedProducts.length === 0 ? (
-              <div className="flex h-full items-center justify-center">
-                <span className="text-foreground/40">Товар отсутствует</span>
-              </div>
-            ) : (
-              selectedProducts.map((product) => (
-                <BrowserRow
-                  key={product.id}
-                  product={product}
-                  onQuickView={() => setQuickViewProduct(product)}
-                />
-              ))
-            )}
-          </div>
-        </div>
-      </div>
-
-      {quickViewProduct && (
-        <ProductQuickViewModal
-          product={quickViewProduct}
-          onRequestClose={() => setQuickViewProduct(null)}
-        />
-      )}
-    </div>
+    </ShopOffersProvider>
   );
 }
 
