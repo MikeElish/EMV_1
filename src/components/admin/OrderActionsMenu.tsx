@@ -12,12 +12,14 @@ export function OrderActionsMenu({
   itemId,
   managerName,
   onLogistics,
+  onEdit,
   canDelete = false,
 }: {
   order: OrderRow;
   itemId?: string;
   managerName: string;
   onLogistics: () => void;
+  onEdit?: () => void;
   canDelete?: boolean;
 }) {
   const [showCard, setShowCard] = useState(false);
@@ -31,6 +33,18 @@ export function OrderActionsMenu({
       >
         {(close) => (
           <>
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  onEdit();
+                }}
+                className="block w-full px-3 py-2 text-left hover:bg-foreground/5"
+              >
+                Редактировать
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

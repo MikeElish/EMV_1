@@ -8,10 +8,13 @@ import { createManualOrderRecord, type ManualOrderResult } from "@/lib/manual-or
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { getMarkups } from "@/lib/price-settings";
+import { deliveryMethodFromNote, parseDeliveryNote } from "@/lib/delivery";
 import {
   COMPANY_PRICE_TYPE,
+  manualOrderSchema,
   type ManualOrderRecordInput,
 } from "@/lib/validators/manual-order";
+import { OrderStatus } from "@prisma/client";
 
 export type { ManualOrderResult };
 
@@ -252,6 +255,226 @@ export async function createManualOrder(input: ManualOrderRecordInput): Promise<
   if (denied) return denied;
   const session = await getAdminSession();
   return createManualOrderRecord(input, session?.userId ?? null);
+}
+
+export type OrderForEdit = {
+  id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  customerId: string | null;
+  companyId: string | null;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string | null;
+  comment: string | null;
+  deliveryPaidByRecipient: boolean;
+  deliveryNote: string | null;
+  items: {
+    productId: string;
+    offerId: string | null;
+    quantity: number;
+    price: number;
+  }[];
+};
+
+export async function getOrderForEdit(orderId: string): Promise<
+  | { ok: true; order: OrderForEdit }
+  | { ok: false; error: string }
+> {
+  const denied = await accessDenied("crm.orders");
+  if (denied) return denied;
+
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      customerName: true,
+      customerPhone: true,
+      customerEmail: true,
+      comment: true,
+      deliveryPaidByRecipient: true,
+      deliveryNote: true,
+      userId: true,
+      buyerCompanyId: true,
+      items: {
+        where: { status: { not: "CANCELLED" } },
+        select: {
+          productId: true,
+          offerId: true,
+          quantity: true,
+          priceSnapshot: true,
+        },
+      },
+    },
+  });
+  if (!order) return { ok: false, error: "Заказ не найден" };
+  if (order.status !== "IN_PROGRESS") {
+    return { ok: false, error: "Редактирование доступно только для заказов в статусе «В работе»" };
+  }
+
+  return {
+    ok: true,
+    order: {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      customerId: order.userId,
+      companyId: order.buyerCompanyId,
+      customerName: order.customerName,
+      customerPhone: order.customerPhone,
+      customerEmail: order.customerEmail,
+      comment: order.comment,
+      deliveryPaidByRecipient: order.deliveryPaidByRecipient,
+      deliveryNote: order.deliveryNote,
+      items: order.items.map((i) => ({
+        productId: i.productId,
+        offerId: i.offerId,
+        quantity: i.quantity,
+        price: i.priceSnapshot,
+      })),
+    },
+  };
+}
+
+export async function updateManualOrder(
+  orderId: string,
+  input: ManualOrderRecordInput
+): Promise<ManualOrderResult> {
+  const denied = await accessDenied("crm.orders");
+  if (denied) return denied;
+
+  const parsed = manualOrderSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Некорректные данные" };
+  }
+  const orderInput = parsed.data;
+  const { customerId, companyId, customerName, customerPhone, customerEmail, deliveryNote, comment, deliveryPaidByRecipient, items } = orderInput;
+
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: {
+      status: true,
+      userId: true,
+      buyerCompanyId: true,
+      items: {
+        select: { id: true, status: true, paid: true, productId: true, offerId: true },
+      },
+    },
+  });
+  if (!order) return { ok: false, error: "Заказ не найден" };
+  if (order.status !== "IN_PROGRESS") {
+    return { ok: false, error: "Редактирование доступно только для заказов в статусе «В работе»" };
+  }
+
+  const productIds = [...new Set(items.map((i) => i.productId))];
+  const products = await prisma.product.findMany({
+    where: { id: { in: productIds } },
+    select: { id: true, name: true },
+  });
+  if (products.length !== productIds.length) {
+    return { ok: false, error: "Часть товаров не найдена — обновите окно заказа" };
+  }
+  const nameById = new Map(products.map((p) => [p.id, p.name]));
+
+  const selectedOfferIds = [...new Set(items.flatMap((item) => item.offerId ? [item.offerId] : []))];
+  if (selectedOfferIds.length) {
+    const offers = await prisma.supplierOffer.findMany({
+      where: {
+        id: { in: selectedOfferIds },
+        noOffer: false,
+        price: { gt: 0 },
+        supplierId: { not: null },
+        supplier: { is: { isOwn: false } },
+      },
+      select: { id: true, productId: true },
+    });
+    const offerById = new Map(offers.map((offer) => [offer.id, offer]));
+    if (items.some((item) => item.offerId && offerById.get(item.offerId)?.productId !== item.productId)) {
+      return { ok: false, error: "Выбранное предложение поставщика больше недоступно — обновите заказ" };
+    }
+  }
+
+  let customerUserId: string | null = null;
+  let buyerCompanyId: string | null = null;
+  let managerId: string | null = null;
+  if (customerId) {
+    const customer = await prisma.user.findUnique({
+      where: { id: customerId },
+      select: { role: true, company: { select: { id: true, managerId: true } } },
+    });
+    if (customer?.role !== "CUSTOMER") return { ok: false, error: "Покупатель не найден" };
+    customerUserId = customerId;
+    buyerCompanyId = customer.company?.id ?? null;
+    managerId = customer.company?.managerId ?? null;
+  } else if (companyId) {
+    const company = await prisma.company.findUnique({
+      where: { id: companyId },
+      select: { id: true, isOwn: true, managerId: true },
+    });
+    if (!company) return { ok: false, error: "Компания не найдена" };
+    buyerCompanyId = company.id;
+    managerId = company.managerId ?? null;
+    if (!company.isOwn) {
+      const pinned = await prisma.user.findFirst({
+        where: { companyId, role: "CUSTOMER" },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      });
+      customerUserId = pinned?.id ?? null;
+    }
+  }
+
+  const deliveryMethod = deliveryMethodFromNote(deliveryNote);
+  let deliveryFee = 0;
+  if (!deliveryPaidByRecipient && (deliveryMethod === "ADDRESS" || deliveryMethod === "TERMINAL")) {
+    deliveryFee = deliveryMethod === "TERMINAL" ? 2500_00 : 5000_00;
+  }
+
+  const totalAmount = items.reduce((sum, i) => sum + i.price * i.quantity, 0) + deliveryFee;
+
+  const deletableItemIds = order.items
+    .filter((i) => i.status === "IN_PROGRESS" && !i.paid)
+    .map((i) => i.id);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.orderItem.deleteMany({ where: { id: { in: deletableItemIds } } });
+    await tx.order.update({
+      where: { id: orderId },
+      data: {
+        customerName,
+        customerPhone,
+        customerEmail: customerEmail || null,
+        deliveryNote: deliveryNote || null,
+        comment: comment || null,
+        deliveryPaidByRecipient,
+        deliveryFee,
+        totalAmount,
+        userId: customerUserId,
+        buyerCompanyId,
+        managerId,
+      },
+    });
+    await tx.orderItem.createMany({
+      data: items.map((i) => ({
+        orderId,
+        productId: i.productId,
+        offerId: i.offerId || null,
+        nameSnapshot: nameById.get(i.productId)!,
+        priceSnapshot: i.price,
+        quantity: i.quantity,
+        status: "IN_PROGRESS" as OrderStatus,
+        deferred: false,
+        deliveryMethod,
+      })),
+    });
+  });
+
+  revalidatePath("/admin/crm/orders");
+  revalidatePath("/admin/crm/supplier-orders");
+  revalidatePath("/shop/orders");
+  return { ok: true, orderNumber: (await prisma.order.findUnique({ where: { id: orderId }, select: { orderNumber: true } }))?.orderNumber ?? "" };
 }
 
 export async function createReplenishmentOrder(input: ManualOrderRecordInput): Promise<ManualOrderResult> {

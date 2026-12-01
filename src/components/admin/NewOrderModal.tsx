@@ -13,12 +13,15 @@ import {
 } from "@/components/shop/DeliveryMethodSelect";
 import { RU_CITIES } from "@/content/ru-cities";
 import { DELLIN_TERMINALS } from "@/content/dellin-terminals";
+import { parseDeliveryNote } from "@/lib/delivery";
 import { formatAdminPrice, rublesToKopecksRoundedUp } from "@/lib/money";
 import {
   getManualOrderFormData,
   createManualOrder,
   createReplenishmentOrder,
   registerPendingProduct,
+  updateManualOrder,
+  getOrderForEdit,
   type ManualOrderFormData,
   type ManualOrderFormMode,
 } from "@/actions/admin/manual-order";
@@ -170,10 +173,13 @@ const emptyLine = (): Line => ({ key: nextKey++, productId: "", offerId: "", qua
 export function NewOrderModal({
   onClose,
   mode = "crm",
+  orderId,
 }: {
   onClose: () => void;
   mode?: ManualOrderFormMode;
+  orderId?: string;
 }) {
+  const isEdit = Boolean(orderId);
   const router = useRouter();
   const role = useRole();
   const [data, setData] = useState<ManualOrderFormData | null>(null);
@@ -206,8 +212,9 @@ export function NewOrderModal({
 
   useEffect(() => {
     let active = true;
-    getManualOrderFormData(mode)
-      .then((formData) => {
+    const load = async () => {
+      try {
+        const formData = await getManualOrderFormData(mode);
         if (!active) return;
         setData(formData);
         setTenderMarkup(formData.tenderMarkup);
@@ -224,14 +231,60 @@ export function NewOrderModal({
           setMarkup(ownCompany.markup);
           setPriceType(ownCompany.priceType === "individual" && ownCompany.markup === null ? "wholesale" : ownCompany.priceType);
         }
-      })
-      .catch((loadError: unknown) => {
+        if (isEdit && orderId) {
+          const editResult = await getOrderForEdit(orderId);
+          if (!active) return;
+          if (!editResult.ok) {
+            setError(editResult.error);
+            return;
+          }
+          const order = editResult.order;
+          setCustomerName(order.customerName);
+          setCustomerPhone(order.customerPhone);
+          setCustomerEmail(order.customerEmail ?? "");
+          setComment(order.comment ?? "");
+          setDeliveryPaidByRecipient(order.deliveryPaidByRecipient);
+          const parsed = parseDeliveryNote(order.deliveryNote);
+          setDeliveryMethod(parsed.method ? parsed.method.toLowerCase() as DeliveryMethod : null);
+          setSettlement(parsed.settlement);
+          setStreet(parsed.street);
+          setHouse(parsed.house);
+          setApartment(parsed.apartment);
+          setTerminal(parsed.terminal);
+          if (order.customerId) {
+            const found = formData.customers.find((c) => c.id === order.customerId);
+            if (found) {
+              setCustomer(found);
+              setMarkup(found.markup);
+              setPriceType(found.priceType === "individual" && found.markup === null ? "wholesale" : found.priceType);
+            }
+          } else if (order.companyId) {
+            const found = formData.companies.find((c) => c.id === order.companyId);
+            if (found) {
+              setCompany(found);
+              setMarkup(found.markup);
+              setPriceType(found.priceType === "individual" && found.markup === null ? "wholesale" : found.priceType);
+            }
+          }
+          setLines(
+            order.items.map((item, index) => ({
+              key: index,
+              productId: item.productId,
+              offerId: item.offerId ?? "",
+              quantity: String(item.quantity),
+              priceRub: kopecksToRub(item.price),
+            }))
+          );
+        }
+      } catch (loadError: unknown) {
         if (active) setError(loadError instanceof Error ? loadError.message : "Не удалось загрузить данные заказа");
-      });
+      }
+    };
+    load();
     return () => {
       active = false;
     };
-  }, [mode]);
+  }, [mode, isEdit, orderId]);
 
   const productById = useMemo(() => new Map((data?.products ?? []).map((p) => [p.id, p])), [data]);
 
@@ -348,8 +401,9 @@ export function NewOrderModal({
       })),
     };
     try {
-      const result =
-        mode === "replenishment"
+      const result = isEdit
+        ? await updateManualOrder(orderId!, input)
+        : mode === "replenishment"
           ? await createReplenishmentOrder(input)
           : await createManualOrder(input);
       if (!result.ok) {
@@ -365,13 +419,15 @@ export function NewOrderModal({
     } catch (err) {
       setSubmitting(false);
       console.error(err);
-      setError(err instanceof Error ? err.message : "Не удалось создать заказ");
+      setError(err instanceof Error ? err.message : isEdit ? "Не удалось обновить заказ" : "Не удалось создать заказ");
     }
   }
 
   return (
     <Modal onClose={onClose} onBeforeClose={() => !hasChanges || confirm("В карточке есть изменения. Выйти без сохранения?")} maxWidthClassName="max-w-4xl">
-      <h2 className="text-xl font-bold">{mode === "replenishment" ? "Новое пополнение остатков" : "Новый заказ"}</h2>
+      <h2 className="text-xl font-bold">
+        {isEdit ? "Редактирование заказа" : mode === "replenishment" ? "Новое пополнение остатков" : "Новый заказ"}
+      </h2>
 
       {!data ? (
         <p className={`mt-6 text-sm ${error ? "text-red-600" : "text-foreground/40"}`}>{error ?? "Загрузка..."}</p>

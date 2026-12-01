@@ -245,6 +245,7 @@ export function OrdersTable({
   );
   const [syncedOrderNumber, setSyncedOrderNumber] = useState(initialOrderNumber);
   const [creating, setCreating] = useState(false);
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [grouped, setGrouped] = useRememberedState("grouped", true);
   const [unfinished, setUnfinished] = useRememberedState("unfinished", true);
   const manual = canDelete && manualInputEnabled;
@@ -457,6 +458,7 @@ export function OrdersTable({
       </div>
 
       {creating && <NewOrderModal onClose={() => setCreating(false)} />}
+      {editingOrderId && <NewOrderModal orderId={editingOrderId} onClose={() => setEditingOrderId(null)} />}
 {addingProduct && (
   <AddOrderItemModal
     orders={orders.map((o) => ({ id: o.id, orderNumber: o.orderNumber }))}
@@ -604,6 +606,7 @@ export function OrdersTable({
                           order={g.order}
                           managerName={employees.find((e) => e.id === g.order.managerId)?.name ?? "не назначен"}
                           onLogistics={() => setLogisticsSource(buildOrderLogisticsSource(g.order))}
+                          onEdit={g.order.status === "IN_PROGRESS" || manual ? () => setEditingOrderId(g.order.id) : undefined}
                           canDelete={canDelete && manualInputEnabled}
                         />
                       </td>
@@ -775,6 +778,7 @@ export function OrdersTable({
                               itemId={item.id}
                               managerName={employees.find((e) => e.id === order.managerId)?.name ?? "не назначен"}
                               onLogistics={() => setLogisticsSource(buildOrderLogisticsSource(order))}
+                              onEdit={order.status === "IN_PROGRESS" || manual ? () => setEditingOrderId(order.id) : undefined}
                               canDelete={canDelete && manualInputEnabled}
                             />
                           </td>
