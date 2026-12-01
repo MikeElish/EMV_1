@@ -4,7 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { accessDenied, requireSection } from "@/lib/access-server";
-import { companySchema, type CompanyInput } from "@/lib/validators/crm";
+import {
+  companySchema,
+  companyInfoSchema,
+  companyContractSchema,
+  type CompanyInput,
+  type CompanyInfoInput,
+  type CompanyContractInput,
+} from "@/lib/validators/crm";
 import { DadataError, findPartyByInn, type Party } from "@/lib/dadata";
 import {
   uploadCompanyDocumentFile,
@@ -27,6 +34,28 @@ function toCompanyData(data: CompanyInput) {
     hasContract: data.hasContract,
     isOnlineStore: data.isOnlineStore,
     contract: data.hasContract ? data.contract || null : null,
+    type: data.type || null,
+    managerId: data.managerId || null,
+    paymentType: data.paymentType,
+    paymentDeferralDays: data.paymentType === "DEFERRED" ? data.paymentDeferralDays : null,
+    priceType: data.priceType,
+    individualMarkup: data.priceType === "INDIVIDUAL" ? data.individualMarkup ?? null : null,
+    contactName: data.contactName || null,
+    contactEmail: data.contactEmail?.toLowerCase() || null,
+    contactPhone: data.contactPhone || null,
+  };
+}
+
+function toCompanyInfoData(data: CompanyInfoInput) {
+  return {
+    name: data.name,
+    inn: data.inn || null,
+    kpp: data.kpp || null,
+    ogrn: data.ogrn || null,
+    address: data.address || null,
+    country: data.country || null,
+    city: data.city || null,
+    isOnlineStore: data.isOnlineStore,
     type: data.type || null,
     managerId: data.managerId || null,
     paymentType: data.paymentType,
@@ -63,6 +92,40 @@ export async function updateCompany(id: string, input: CompanyInput): Promise<Ac
   }
 
   await prisma.company.update({ where: { id }, data: toCompanyData(parsed.data) });
+  revalidatePath("/admin/crm/companies");
+  return { ok: true };
+}
+
+export async function updateCompanyInfo(id: string, input: CompanyInfoInput): Promise<ActionResult> {
+  const denied = await accessDenied("crm.companies");
+  if (denied) return denied;
+
+  const parsed = companyInfoSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Некорректные данные" };
+  }
+
+  await prisma.company.update({ where: { id }, data: toCompanyInfoData(parsed.data) });
+  revalidatePath("/admin/crm/companies");
+  return { ok: true };
+}
+
+export async function updateCompanyContract(id: string, input: CompanyContractInput): Promise<ActionResult> {
+  const denied = await accessDenied("crm.companies");
+  if (denied) return denied;
+
+  const parsed = companyContractSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Некорректные данные" };
+  }
+
+  await prisma.company.update({
+    where: { id },
+    data: {
+      hasContract: parsed.data.hasContract,
+      contract: parsed.data.hasContract ? parsed.data.contract || null : null,
+    },
+  });
   revalidatePath("/admin/crm/companies");
   return { ok: true };
 }

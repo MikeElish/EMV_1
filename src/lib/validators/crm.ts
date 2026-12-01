@@ -91,4 +91,13 @@ export const companySchema = z
   });
 export type CompanyInput = z.infer<typeof companySchema>;
 
+export const companyInfoSchema = companySchema.omit({ hasContract: true, contract: true });
+export type CompanyInfoInput = z.infer<typeof companyInfoSchema>;
+
+export const companyContractSchema = z.object({
+  hasContract: z.boolean().default(false),
+  contract: z.string().trim().optional(),
+});
+export type CompanyContractInput = z.infer<typeof companyContractSchema>;
+
 export const COMPANY_TYPE_SUGGESTIONS = ["Клиент", "Поставщик", "Перевозчик"];

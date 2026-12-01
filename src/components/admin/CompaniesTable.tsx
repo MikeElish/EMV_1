@@ -5,8 +5,9 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Company, Role } from "@prisma/client";
-import { updateCompany, deleteCompany } from "@/actions/crm/companies";
-import { CompanyForm } from "@/components/admin/CompanyForm";
+import { updateCompanyInfo, deleteCompany } from "@/actions/crm/companies";
+import { CompanyInfoForm } from "@/components/admin/CompanyInfoForm";
+import { CompanyContractForm } from "@/components/admin/CompanyContractForm";
 import { DeleteButton } from "@/components/admin/DeleteButton";
 import { Modal } from "@/components/Modal";
 import { TableSearchInput } from "@/components/admin/TableSearchInput";
@@ -19,10 +20,11 @@ type Manager = { id: string; lastName: string | null; firstName: string | null; 
 
 export type CompanyBalance = { balance: number; orders: CompanyOrderRow[] };
 
-type Tab = "info" | "balance" | "profile";
+type Tab = "info" | "contracts" | "balance" | "profile";
 
 const TAB_LABELS: Record<Tab, string> = {
   info: "Основная информация",
+  contracts: "Договоры",
   balance: "Баланс",
   profile: "Профиль",
 };
@@ -177,7 +179,7 @@ export function CompaniesTable({
 
           {activeTab === "info" ? (
             <>
-              <CompanyForm
+              <CompanyInfoForm
                 managers={managers}
                 companyId={selected.id}
                 initial={{
@@ -188,9 +190,7 @@ export function CompaniesTable({
                   address: selected.address ?? undefined,
                   country: selected.country ?? undefined,
                   city: selected.city ?? undefined,
-                  hasContract: selected.hasContract,
                   isOnlineStore: selected.isOnlineStore,
-                  contract: selected.contract ?? undefined,
                   type: selected.type ?? undefined,
                   managerId: selected.managerId ?? undefined,
                   paymentType: selected.paymentType,
@@ -201,7 +201,7 @@ export function CompaniesTable({
                   contactEmail: selected.contactEmail ?? undefined,
                   contactPhone: selected.contactPhone ?? undefined,
                 }}
-                onSubmit={(input) => updateCompany(selected.id, input)}
+                onSubmit={(input) => updateCompanyInfo(selected.id, input)}
                 onSuccess={close}
               />
 
@@ -217,6 +217,12 @@ export function CompaniesTable({
                 />
               </div>
             </>
+          ) : activeTab === "contracts" ? (
+            <CompanyContractForm
+              companyId={selected.id}
+              initial={{ hasContract: selected.hasContract, contract: selected.contract }}
+              onSuccess={close}
+            />
           ) : activeTab === "balance" ? (
             <CompanyBalanceTab orders={balances[selected.id]?.orders ?? []} />
           ) : null}
