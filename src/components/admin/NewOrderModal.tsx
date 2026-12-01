@@ -202,6 +202,7 @@ export function NewOrderModal({
   const [apartment, setApartment] = useState("");
   const [terminal, setTerminal] = useState("");
   const [deliveryPaidByRecipient, setDeliveryPaidByRecipient] = useState(true);
+  const [comment, setComment] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -336,6 +337,7 @@ export function NewOrderModal({
       customerPhone,
       customerEmail,
       deliveryNote: buildDeliveryNote(),
+      comment,
       deliveryPaidByRecipient,
       priceType,
       items: filled.map((l) => ({
@@ -684,6 +686,23 @@ export function NewOrderModal({
               ВНИМАНИЕ! Финальная стоимость заказа может отличаться в зависимости от доставки.
             </p>
           )}
+
+          <div className="mt-4">
+            <label htmlFor="order-comment" className="text-sm text-foreground/60">
+              Комментарий к заказу
+            </label>
+            <textarea
+              id="order-comment"
+              value={comment}
+              onChange={(e) => {
+                setHasChanges(true);
+                setComment(e.target.value);
+              }}
+              rows={3}
+              placeholder="Примечания, пожелания, уточнения"
+              className={`${inputClassName} mt-1 resize-none`}
+            />
+          </div>
 
           {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
 

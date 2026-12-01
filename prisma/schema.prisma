@@ -353,6 +353,7 @@ model Order {
   totalAmount        Int
   deliveryFee        Int                @default(0)
   deliveryPaidByRecipient Boolean     @default(true)
+  comment            String?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
   deliveryDate       DateTime?
@@ -942,6 +943,7 @@ model PriceRequest {
   order             Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
   supplier          Company            @relation("PriceRequestSupplier", fields: [supplierId], references: [id], onDelete: Cascade)
   lines             PriceRequestLine[]
+  files             SupplierProposalFile[]
 
   @@unique([orderId, supplierId])
   @@index([orderId])
@@ -958,6 +960,17 @@ model PriceRequestLine {
 
   @@id([requestId, productId])
   @@index([productId])
+}
+
+model SupplierProposalFile {
+  id             String      @id @default(cuid())
+  priceRequestId String
+  fileName       String
+  fileUrl        String
+  createdAt      DateTime    @default(now())
+  priceRequest   PriceRequest @relation(fields: [priceRequestId], references: [id], onDelete: Cascade)
+
+  @@index([priceRequestId])
 }
 
 /// *
