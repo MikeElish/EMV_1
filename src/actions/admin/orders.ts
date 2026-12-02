@@ -8,7 +8,7 @@ import {
   uploadOrderDocumentFile,
   deleteOrderDocumentFile,
 } from "@/lib/order-document-storage";
-import { applyPaymentTerms, refreshOrder, releaseAwaitingSupply, setLineStatuses, targetLines } from "@/lib/order-status";
+import { applyPaymentTerms, DELIVERY_SERVICE_ID, refreshOrder, releaseAwaitingSupply, setLineStatuses, targetLines } from "@/lib/order-status";
 import { sendDeliveryChangeLetter } from "@/lib/order-notifications";
 import { issueOrderInvoice } from "@/lib/order-invoice";
 import { applyOrderSurcharges } from "@/lib/order-surcharge";
@@ -363,6 +363,30 @@ export async function updateDeliveryDays(
     where: { id: { in: target.ids }, deliveryMethod: item.deliveryMethod },
     data: { deliveryDays: Math.max(0, days) },
   });
+  revalidateOrders();
+  return { ok: true };
+}
+
+/**
+ * Owner-only: removes the delivery fee line from an order when the shop pays
+ * for delivery. Recalculates the order total and drops the matching extra cost.
+ */
+export async function removeOrderDeliveryFee(orderId: string): Promise<ActionResult> {
+  const denied = await ownerOnly();
+  if (denied) return denied;
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { deliveryFee: true, deliveryPaidByRecipient: true },
+  });
+  if (!order) return { ok: false, error: "Заказ не найден" };
+  if (order.deliveryPaidByRecipient !== false) return { ok: false, error: "Доставка оплачивается получателем" };
+  if (order.deliveryFee <= 0) return { ok: false, error: "Стоимость доставки уже удалена" };
+
+  await prisma.$transaction([
+    prisma.order.update({ where: { id: orderId }, data: { deliveryFee: 0 } }),
+    prisma.extraCost.deleteMany({ where: { orderId, serviceId: DELIVERY_SERVICE_ID } }),
+  ]);
+  await refreshOrder(prisma, orderId);
   revalidateOrders();
   return { ok: true };
 }
