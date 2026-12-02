@@ -336,6 +336,37 @@ export async function updateLineDelivery(
   return { ok: true };
 }
 
+/**
+ * Delivery days changed in CRM for ADDRESS/TERMINAL lines. Applies the same
+ * number of days to every active line of the order that uses the same
+ * delivery method as the edited line.
+ */
+export async function updateDeliveryDays(
+  itemId: string,
+  days: number,
+  scope: LineScope = "item"
+): Promise<ActionResult> {
+  const denied = await accessDenied("crm.orders");
+  if (denied) return denied;
+  const target = await targetLines(itemId, scope);
+  if (!target) return { ok: false, error: "Позиция не найдена" };
+  const assignmentDenied = await assignedOrderDenied(target.orderId);
+  if (assignmentDenied) return assignmentDenied;
+
+  const item = await prisma.orderItem.findUnique({
+    where: { id: itemId },
+    select: { deliveryMethod: true },
+  });
+  if (!item?.deliveryMethod) return { ok: false, error: "Не указан способ доставки" };
+
+  await prisma.orderItem.updateMany({
+    where: { id: { in: target.ids }, deliveryMethod: item.deliveryMethod },
+    data: { deliveryDays: Math.max(0, days) },
+  });
+  revalidateOrders();
+  return { ok: true };
+}
+
 export async function cancelOrderAsStaff(id: string): Promise<ActionResult> {
   const denied = await accessDenied("crm.orders");
   if (denied) return denied;

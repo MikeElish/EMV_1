@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { DeliveryMethod } from "@prisma/client";
-import { updateLineDelivery } from "@/actions/admin/orders";
+import { updateDeliveryDays, updateLineDelivery } from "@/actions/admin/orders";
 import { DELIVERY_METHOD_LABELS, DELIVERY_METHODS } from "@/lib/delivery";
 import { useLineChange } from "@/components/admin/LineChange";
 
@@ -39,27 +39,43 @@ export function DeliveryMethodCell({
       `Сменить тип доставки остальных позиций заказа на «${v ? DELIVERY_METHOD_LABELS[v] : "—"}»?`,
   });
 
-  async function saveDays(raw: string) {
+  const daysLine = useLineChange<number | "">({
+    current: days || "",
+    activeLines,
+    apply: (value, scope) => {
+      const n = value === "" ? 0 : Number(value);
+      if (Number.isNaN(n) || n < 0) return Promise.resolve({ ok: true as const });
+      return updateDeliveryDays(itemId, n, scope);
+    },
+    question: (v) =>
+      `Установить ${v === "" ? 0 : v} дн. доставки для остальных позиций заказа с этим способом доставки?`,
+  });
+
+  function saveDays(raw: string) {
     const n = raw === "" ? 0 : Number(raw);
     if (Number.isNaN(n) || n < 0) return;
     setDayCount(raw);
     if (!method || !NEEDS_DAYS.includes(method)) return;
-    await updateLineDelivery(itemId, method, "item", n);
+    daysLine.change(raw === "" ? "" : n);
   }
 
   return (
     <div className="flex items-center gap-1.5">
       {needsDays && (
-        <input
-          type="number"
-          min={0}
-          value={dayCount}
-          onChange={(e) => setDayCount(e.target.value)}
-          onBlur={(e) => saveDays(e.target.value)}
-          placeholder="дн"
-          title="Дней доставки"
-          className="w-12 rounded-md border border-foreground/20 bg-transparent px-1.5 py-1 text-xs text-center outline-none focus:border-foreground/50"
-        />
+        <>
+          <input
+            type="number"
+            min={0}
+            value={dayCount}
+            onChange={(e) => setDayCount(e.target.value)}
+            onBlur={(e) => saveDays(e.target.value)}
+            placeholder="дн"
+            title="Дней доставки"
+            className="w-12 rounded-md border border-foreground/20 bg-transparent px-1.5 py-1 text-xs text-center outline-none focus:border-foreground/50"
+          />
+          {daysLine.dialog}
+          {daysLine.errorText}
+        </>
       )}
       <select
         value={line.value}
