@@ -8,6 +8,7 @@ import { accessDenied, getMyAccess } from "@/lib/access-server";
 import { newSupplierQuoteToken, supplierQuoteTokenHash } from "@/lib/supplier-quote";
 import { newSupplierInvoiceToken, supplierInvoiceTokenHash } from "@/lib/supplier-invoice-portal";
 import { MAX_MONEY_MINOR, parseSupplierCurrency, type SupplierCurrency } from "@/lib/supplier-currency";
+import { buildSupplierRequestExcel, isForeignSupplier } from "@/lib/supplier-request-excel";
 
 export type SupplierRequestData = {
   orders: {
@@ -144,7 +145,7 @@ export async function getSupplierRequestData(inputIds: string[]): Promise<
       : [],
     prisma.company.findMany({
       where: { isOwn: false, isOnlineStore: false, OR: [{ type: "Поставщик" }, { supplierOffers: { some: {} } }, { supplierOrderLines: { some: {} } }] },
-      select: { id: true, name: true, contactEmail: true },
+      select: { id: true, name: true, contactEmail: true, country: true },
       orderBy: { name: "asc" },
     }),
     orderIds.length
@@ -287,14 +288,14 @@ export async function submitSupplierRequests(input: SendInput): Promise<Supplier
         isOnlineStore: false,
         OR: [{ type: "Поставщик" }, { supplierOffers: { some: {} } }, { supplierOrderLines: { some: {} } }],
       },
-      select: { id: true, name: true, contactEmail: true, contactName: true },
+      select: { id: true, name: true, contactEmail: true, contactName: true, country: true },
     }),
     purchaseIds.length
       ? prisma.supplierOrderLine.findMany({
           where: { id: { in: purchaseIds }, status: "TO_ORDER", purchaseId: null },
           include: {
-            product: { select: { name: true, sku: true } },
-            supplier: { select: { id: true, name: true, contactEmail: true, contactName: true } },
+            product: { select: { name: true, sku: true, brand: true } },
+            supplier: { select: { id: true, name: true, contactEmail: true, contactName: true, country: true } },
             orderItem: { select: { id: true, orderId: true, order: { select: { orderNumber: true, managerId: true } } } },
           },
         })
@@ -371,6 +372,25 @@ export async function submitSupplierRequests(input: SendInput): Promise<Supplier
       }
     }
     if (!itemsByProduct.size) continue;
+
+    const productDetails = new Map<string, { brand: string; name: string; sku: string }>();
+    for (const item of order.items) {
+      if (group.brandSet.has(item.product.brand ?? "Без бренда")) {
+        productDetails.set(item.productId, {
+          brand: item.product.brand ?? "",
+          name: item.product.name,
+          sku: item.product.sku,
+        });
+      }
+    }
+    const excelLines = [...itemsByProduct].map(([productId, quantity]) => {
+      const p = productDetails.get(productId)!;
+      return { brand: p.brand, name: p.name, sku: p.sku, quantity };
+    });
+    const quoteAttachment = isForeignSupplier(supplier.country)
+      ? { filename: `Запрос КП ${group.orderNumber}.xlsx`, content: buildSupplierRequestExcel(excelLines) }
+      : undefined;
+
     const token = newSupplierQuoteToken();
     const request = await prisma.priceRequest.create({
       data: {
@@ -399,7 +419,8 @@ export async function submitSupplierRequests(input: SendInput): Promise<Supplier
       messageId = await sendSiteMail({
         to: supplier.contactEmail!,
         subject: `Запрос КП — заказ ${group.orderNumber}`,
-        text: `Добрый день${supplier.contactName ? `, ${supplier.contactName}` : ""}!\n\nПросим предоставить коммерческое предложение по заказу ${group.orderNumber}.\n\nБезопасная ссылка: ${url}`,
+        text: `Добрый день${supplier.contactName ? `, ${supplier.contactName}` : ""}!\n\nПросим предоставить коммерческое предложение по заказу ${group.orderNumber}.${quoteAttachment ? "\n\nВо вложении Excel-файл с запрашиваемыми позициями. Просим заполнить цены и сроки и отправить файл в ответе." : ""}\n\nБезопасная ссылка: ${url}`,
+        ...(quoteAttachment ? { attachments: [quoteAttachment] } : {}),
       });
     } catch (error) {
       errors.push(
@@ -454,6 +475,16 @@ export async function submitSupplierRequests(input: SendInput): Promise<Supplier
       return created;
     });
     const url = absoluteUrl(`/supplier-invoice/${token}`);
+    const purchaseExcelLines = lines.map((line) => ({
+      brand: line.product.brand,
+      name: line.product.name,
+      sku: line.product.sku,
+      quantity: line.quantity,
+    }));
+    const purchaseAttachment = isForeignSupplier(supplier.country)
+      ? { filename: `Заказ поставщику № ${purchase.number}.xlsx`, content: buildSupplierRequestExcel(purchaseExcelLines) }
+      : undefined;
+
     let messageId: string;
     try {
       messageId = await sendSiteMail({
@@ -461,7 +492,8 @@ export async function submitSupplierRequests(input: SendInput): Promise<Supplier
         cc: "emv@emv.one",
         replyTo: "emv@emv.one",
         subject: `Заказ поставщику № ${purchase.number}${currency === "RUB" ? "" : ` (${currency})`}`,
-        text: `Добрый день${supplier.contactName ? `, ${supplier.contactName}` : ""}!\n\nПросим предоставить счёт на оплату по заказу поставщику № ${purchase.number}.\n\nБезопасная ссылка: ${url}`,
+        text: `Добрый день${supplier.contactName ? `, ${supplier.contactName}` : ""}!\n\nПросим предоставить счёт на оплату по заказу поставщику № ${purchase.number}.${purchaseAttachment ? "\n\nВо вложении Excel-файл с запрашиваемыми позициями. Просим заполнить цены и сроки и отправить файл в ответе." : ""}\n\nБезопасная ссылка: ${url}`,
+        ...(purchaseAttachment ? { attachments: [purchaseAttachment] } : {}),
       });
     } catch (error) {
       errors.push(
