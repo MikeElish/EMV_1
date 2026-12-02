@@ -659,12 +659,14 @@ function ImportModal({
 export function PriceCheckBoard({
   products,
   suppliers,
+  supplierProductIds,
   canSetConversion,
   exchangeRates,
   initialProductId,
 }: {
   products: PriceCheckProduct[];
   suppliers: SupplierOption[];
+  supplierProductIds: Record<string, string[]>;
   canSetConversion: boolean;
   exchangeRates: ExchangeRates;
   initialProductId?: string;
@@ -673,9 +675,14 @@ export function PriceCheckBoard({
   const [filters, setFilters] = useRememberedState<ProductFilters>("filters", EMPTY, { restore: !initialProductId });
   const [onlyChecking, setOnlyChecking] = useRememberedState("onlyChecking", false);
   const [category, setCategory] = useRememberedState("category", "");
+  const [supplierFilter, setSupplierFilter] = useRememberedState("priceCheckSupplier", "");
   const categories = useMemo(
     () => [...new Set(products.map((p) => p.category))].sort((a, b) => a.localeCompare(b, "ru")),
     [products]
+  );
+  const supplierFilterProductIds = useMemo(
+    () => (supplierFilter ? new Set(supplierProductIds[supplierFilter] ?? []) : null),
+    [supplierFilter, supplierProductIds]
   );
   const [selectedId, setSelectedId] = useState<string | null>(initialProductId ?? null);
   const [offers, setOffers] = useState<OfferView[] | null>(null);
@@ -727,6 +734,7 @@ export function PriceCheckBoard({
       (p) =>
         (!onlyChecking || p.checking > 0) &&
         (!category || p.category === category) &&
+        (!supplierFilterProductIds || supplierFilterProductIds.has(p.id)) &&
         active.every((c) => c.get(p).toLowerCase().includes(filters[c.key].trim().toLowerCase()))
     );
     // What is on check: by brand, then by name.
@@ -736,7 +744,7 @@ export function PriceCheckBoard({
       );
     }
     return list;
-  }, [products, filters, onlyChecking, category]);
+  }, [products, filters, onlyChecking, category, supplierFilterProductIds]);
 
   const selected = products.find((p) => p.id === selectedId) ?? null;
 
@@ -785,6 +793,19 @@ export function PriceCheckBoard({
             {categories.map((c) => (
               <option key={c} value={c}>
                 {c}
+              </option>
+            ))}
+          </select>
+          <select
+            value={supplierFilter}
+            onChange={(e) => setSupplierFilter(e.target.value)}
+            aria-label="Поставщик"
+            className="min-w-0 max-w-64 flex-1 rounded-md border border-foreground/20 bg-background px-2 py-1 text-sm outline-none focus:border-foreground/50"
+          >
+            <option value="">Все поставщики</option>
+            {suppliers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
               </option>
             ))}
           </select>
