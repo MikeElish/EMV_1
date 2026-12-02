@@ -61,14 +61,14 @@ export function OffersDropdown({ product, offers: shopOffers }: { product: ShopC
   const entry = useCustomerEntry(product.id);
   const offers = entry ? shopOffers.map((o) => ({ ...o, price: entry.offers[o.id] ?? o.price })) : shopOffers;
   return (
-    <div className="border-b border-foreground/10 bg-foreground/[0.03] px-3 py-2" role="region" aria-label="Предложения">
+    <div className="border-b border-foreground/10 bg-foreground/[0.03] py-2" role="region" aria-label="Предложения">
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs text-foreground/50">
-            <th className="pb-1 pr-3 font-normal">Качество</th>
-            <th className="pb-1 pr-3 text-right font-normal">Цена</th>
-            <th className="pb-1 pr-3 font-normal">Срок поставки</th>
-            <th className="pb-1" />
+            <th className="pb-1 px-3 font-normal">Качество</th>
+            <th className="pb-1 px-3 text-right font-normal">Цена</th>
+            <th className="pb-1 px-3 font-normal">Срок поставки</th>
+            <th className="pb-1 px-3" />
           </tr>
         </thead>
         <tbody>
@@ -77,13 +77,13 @@ export function OffersDropdown({ product, offers: shopOffers }: { product: ShopC
             return (
               <tr
                 key={o.id}
-                className={`border-t border-foreground/10 ${highlight ? "ring-1 ring-inset ring-green-500" : ""}`}
+                className="border-t border-foreground/10"
                 title={highlight ? "В наличии у партнёра" : undefined}
               >
-                <td className="py-1.5 pr-3">{o.quality ?? "—"}</td>
-                <td className="whitespace-nowrap py-1.5 pr-3 text-right font-medium">{formatRub(o.price)}</td>
-                <td className="whitespace-nowrap py-1.5 pr-3">{offerDays(o)}</td>
-                <td className="py-1.5 text-right">
+                <td className={`py-1.5 px-3 ${highlight ? "border-y-2 border-l-2 border-green-500 bg-green-500/5" : ""}`}>{o.quality ?? "—"}</td>
+                <td className={`whitespace-nowrap py-1.5 px-3 text-right font-medium ${highlight ? "border-y-2 border-green-500 bg-green-500/5" : ""}`}>{formatRub(o.price)}</td>
+                <td className={`whitespace-nowrap py-1.5 px-3 ${highlight ? "border-y-2 border-green-500 bg-green-500/5" : ""}`}>{offerDays(o)}</td>
+                <td className={`py-1.5 px-3 text-right ${highlight ? "border-y-2 border-r-2 border-green-500 bg-green-500/5" : ""}`}>
                   <div className="flex justify-end">
                     <RowOrderButton product={product} offer={o} />
                   </div>
