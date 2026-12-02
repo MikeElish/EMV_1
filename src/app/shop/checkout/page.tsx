@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { cartKey, useCart } from "@/components/shop/CartProvider";
@@ -103,6 +103,19 @@ export default function CheckoutPage() {
         ? 2500_00
         : 5000_00
       : 0;
+  const deliveryShare = useMemo(() => {
+    if (deliveryFee <= 0 || items.length === 0) return [];
+    const totalQuantity = items.reduce((sum, i) => sum + i.quantity, 0);
+    if (totalQuantity === 0) return [];
+    const perUnit = Math.floor(deliveryFee / totalQuantity);
+    const remainder = deliveryFee - perUnit * totalQuantity;
+    let idx = 0;
+    return items.map(() => {
+      const share = perUnit + (idx < remainder ? 1 : 0);
+      idx++;
+      return share;
+    });
+  }, [items, deliveryFee]);
   const orderTotal = totalAmount + surchargeTotal + deliveryFee;
   // «в т.ч.»: the VAT inside the prices, not on top of them.
   const ndsAmount = Math.round((orderTotal * 22) / 122);
@@ -367,7 +380,7 @@ export default function CheckoutPage() {
                   {item.name}
                   {item.offerLabel && <span className="text-xs text-foreground/50"> · {item.offerLabel}</span>} × {item.quantity}
                 </span>
-                <span>{formatShopPrice((item.price + (surcharges[n] ?? 0)) * item.quantity)}</span>
+                <span>{formatShopPrice((item.price + (surcharges[n] ?? 0) + (deliveryShare[n] ?? 0)) * item.quantity)}</span>
               </div>
             ))}
             {surchargeTotal > 0 && (
