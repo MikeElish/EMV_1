@@ -106,7 +106,6 @@ export function EmployeesTable({ employees }: { employees: EmployeeRow[] }) {
           >
             +
           </button>
-          <h1 className="text-lg font-semibold">Сотрудники</h1>
         </div>
         <TableSearchInput value={search} onChange={setSearch} placeholder="Поиск по сотрудникам..." />
       </div>

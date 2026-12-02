@@ -37,9 +37,13 @@ export const ACCESS_GROUPS: AccessGroup[] = [
     ],
   },
   {
-    label: "Сотрудники",
+    label: "Штат",
     path: "/admin/employees",
-    sections: [{ key: "crm.employees", label: "Сотрудники", path: "/admin/employees" }],
+    sections: [
+      { key: "employees.staff", label: "Штат", path: "/admin/employees" },
+      { key: "employees.timesheet", label: "Табель", path: "/admin/employees/timesheet" },
+      { key: "employees.structure", label: "Структура", path: "/admin/employees/structure" },
+    ],
   },
   {
     label: "Финансы",
@@ -128,6 +132,9 @@ const isLevel = (v: unknown): v is AccessLevel => v === "edit" || v === "view" |
 function legacy(own: Record<string, unknown>, byRole: Record<string, unknown>, key: string): unknown {
   if (key.startsWith("warehouse.")) {
     return isLevel(own.warehouse) ? own.warehouse : byRole.warehouse;
+  }
+  if (key.startsWith("employees.")) {
+    return isLevel(own["crm.employees"]) ? own["crm.employees"] : byRole["crm.employees"];
   }
   if (key === "finance.bonuses") {
     return isLevel(own["finance.payroll"]) ? own["finance.payroll"] : byRole["finance.payroll"];

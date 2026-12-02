@@ -11,7 +11,7 @@ import { employeeSchema, type EmployeeInput } from "@/lib/validators/crm";
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
 export async function createEmployee(input: EmployeeInput): Promise<ActionResult> {
-  const denied = await accessDenied("crm.employees");
+  const denied = await accessDenied("employees.staff");
   if (denied) return denied;
 
   const parsed = employeeSchema.safeParse(input);
@@ -95,7 +95,7 @@ export async function createEmployee(input: EmployeeInput): Promise<ActionResult
 }
 
 export async function updateEmployee(id: string, input: EmployeeInput): Promise<ActionResult> {
-  const denied = await accessDenied("crm.employees");
+  const denied = await accessDenied("employees.staff");
   if (denied) return denied;
 
   const parsed = employeeSchema.safeParse(input);
@@ -157,7 +157,7 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
 }
 
 export async function deleteEmployee(id: string): Promise<ActionResult> {
-  const denied = await accessDenied("crm.employees");
+  const denied = await accessDenied("employees.staff");
   if (denied) return denied;
 
   const existing = await prisma.employee.findUnique({ where: { id }, select: { userId: true } });
