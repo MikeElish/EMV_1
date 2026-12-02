@@ -34,8 +34,12 @@ export const ACCESS_GROUPS: AccessGroup[] = [
       { key: "crm.extra-costs", label: "Доп.расходы", path: "/admin/crm/extra-costs" },
       { key: "crm.claims", label: "Рекламации", path: "/admin/crm/claims" },
       { key: "crm.newsletter", label: "Рассылка", path: "/admin/crm/newsletter" },
-      { key: "crm.employees", label: "Сотрудники", path: "/admin/crm/employees" },
     ],
+  },
+  {
+    label: "Сотрудники",
+    path: "/admin/employees",
+    sections: [{ key: "crm.employees", label: "Сотрудники", path: "/admin/employees" }],
   },
   {
     label: "Финансы",

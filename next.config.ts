@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/p", destination: "/shop", permanent: true },
       { source: "/shop/c/:path*", destination: "/shop/categories/:path*", permanent: true },
+      { source: "/admin/crm/employees", destination: "/admin/employees", permanent: true },
     ];
   },
   async headers() {
