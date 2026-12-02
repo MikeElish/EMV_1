@@ -593,3 +593,17 @@ html {
 [data-access="view"] [data-edit-only] {
   display: none !important;
 }
+
+/* Native <select> keeps the OS light background in dark mode on Windows/
+   Chrome, so its options look blinding against a dark page. Force the section
+   theme colours for the control and its dropdown options. */
+select,
+option {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+/* Keep the default chevron on native selects while the background is themed. */
+select {
+  appearance: auto;
+}
