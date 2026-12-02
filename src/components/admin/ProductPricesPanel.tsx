@@ -80,7 +80,7 @@ export function initialPrices(
     deliveryDays: "",
     quality: "",
     selectedOfferId: (availableOffers.find((o) => o.selected) ?? availableOffers[0])?.id ?? "",
-    noOffer: existing?.noOffer ?? (offers.length > 0 && availableOffers.length === 0),
+    noOffer: availableOffers.length === 0 ? (existing?.noOffer ?? offers.length > 0) : false,
   };
   if (!existing) {
     const empty = (kind: SaleKind): PriceField => ({ pct: pctToString(markups[MARKUP_KEY[kind]]), rub: "" });
@@ -205,7 +205,7 @@ export function ProductPricesPanel({
   }
 
   function selectOffer(offer: OfferRow) {
-    onChange({ ...setPurchaseState(kopecksToRub(offer.price)), selectedOfferId: offer.id });
+    onChange({ ...setPurchaseState(kopecksToRub(offer.price)), selectedOfferId: offer.id, noOffer: false });
   }
 
   function setPurchaseState(purchaseRub: string): PricesState {
