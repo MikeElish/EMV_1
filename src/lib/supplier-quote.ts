@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { parseSupplierCurrency, type SupplierCurrency } from "@/lib/supplier-currency";
+import { currencyByCountry, parseSupplierCurrency, type SupplierCurrency } from "@/lib/supplier-currency";
 
 export type SupplierQuoteRow = {
   productId: string;
@@ -45,7 +45,7 @@ export async function loadSupplierQuote(token: string): Promise<SupplierQuoteCon
   const request = await prisma.priceRequest.findUnique({
     where: { tokenHash: supplierQuoteTokenHash(token) },
     include: {
-      supplier: { select: { id: true, name: true } },
+      supplier: { select: { id: true, name: true, country: true } },
       order: {
         select: {
           id: true,
@@ -123,7 +123,7 @@ export async function loadSupplierQuote(token: string): Promise<SupplierQuoteCon
         name: line.product.name,
         quantity: quantityByProduct.get(line.productId)!,
         price: offer && !offer.noOffer ? (offer.quotedPrice ?? offer.price) : null,
-        currency: parseSupplierCurrency(offer?.currency) ?? "RUB",
+        currency: parseSupplierCurrency(offer?.currency) ?? currencyByCountry(request.supplier.country),
         exchangeRate: offer?.exchangeRate ?? 1,
         logisticsMarkupPercent: offer?.logisticsMarkupPercent ?? 0,
         noOffer: offer?.noOffer ?? false,

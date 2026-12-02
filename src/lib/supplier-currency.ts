@@ -30,6 +30,13 @@ export function parseSupplierCurrency(value: unknown): SupplierCurrency | null {
     : null;
 }
 
+export function currencyByCountry(country: string | null): SupplierCurrency {
+  const normalized = country?.trim().toLowerCase() ?? "";
+  if (normalized === "китай" || normalized === "china") return "CNY";
+  if (normalized === "турция" || normalized === "turkey" || normalized === "türkiye") return "USD";
+  return "RUB";
+}
+
 export function quotePriceInRub(
   priceMinor: number,
   currency: SupplierCurrency,
