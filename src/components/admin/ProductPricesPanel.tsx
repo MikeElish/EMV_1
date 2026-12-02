@@ -151,7 +151,9 @@ function OffersTable({
                     <td className="py-2">
                       {!o.noOffer && (
                         <input
-                          type="checkbox"
+                          type="radio"
+                          name="selected-offer"
+                          value={o.id}
                           checked={selected}
                           onChange={() => onSelect(o)}
                           aria-label={`Цена на сайте от ${o.supplierName ?? "поставщика"}`}
