@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { ShopOffersProvider } from "@/components/shop/ShopOffers";
 import { getShopOffers } from "@/lib/supplier-offers";
 import { HeroMessageCarousel } from "@/components/shop/HeroMessageCarousel";
+import HeroBackgroundVideo from "@/components/HeroBackgroundVideo";
 import { rotatorDirections } from "@/lib/shop-rotator";
 import { getShopBrands } from "@/lib/shop-seo";
 import { absoluteUrl, SHOP_NAME } from "@/lib/site";
@@ -169,36 +170,13 @@ export default async function ShopHomePage() {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(popularBrandsLd).replace(/</g, "\\u003c") }}
         />
         <section className="relative overflow-hidden">
-          <picture>
-            <source
-              srcSet="/videos/posters/splash-intro-poster-640.webp 640w, /videos/posters/splash-intro-poster-1280.webp 1280w, /videos/posters/splash-intro-poster-1920.webp 1920w"
-              sizes="100vw"
-              type="image/webp"
-            />
-            <img
-              src="/videos/splash-intro-poster.jpg"
-              alt=""
-              className="absolute inset-0 h-full w-full object-cover"
-              fetchPriority="high"
-              decoding="async"
-              sizes="100vw"
-              srcSet="/videos/splash-intro-poster.jpg 1920w"
-            />
-          </picture>
-          <video
-            className="absolute inset-0 h-full w-full object-cover"
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload="metadata"
-          >
+          <HeroBackgroundVideo posterBase="/videos/splash-intro-poster.jpg">
             <source src="/videos/shop-hero-reel-mobile.mp4" media="(max-width: 768px)" />
             <source src="/videos/shop-hero-reel.mp4" />
-          </video>
-          <div className="absolute inset-0 bg-black/55" />
+          </HeroBackgroundVideo>
+          <div className="absolute inset-0 z-20 bg-black/55" />
 
-          <div className="relative mx-auto flex min-h-[220px] max-w-6xl items-center px-4 pb-12 pt-36 sm:min-h-[240px] sm:px-6 sm:pb-16 sm:pt-32">
+          <div className="relative z-30 mx-auto flex min-h-[220px] max-w-6xl items-center px-4 pb-12 pt-36 sm:min-h-[240px] sm:px-6 sm:pb-16 sm:pt-32">
             <HeroMessageCarousel />
           </div>
         </section>

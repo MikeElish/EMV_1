@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LogoIntro } from "@/components/LogoIntro";
 import { CrmEntryButton } from "@/components/CrmEntryButton";
+import HeroBackgroundVideo from "@/components/HeroBackgroundVideo";
 
 const EXIT_DURATION_MS = 450;
 const REVEAL_DURATION_MS = 500;
@@ -38,6 +39,7 @@ export default function SplashPage() {
       : "translate(-50%, -50%) scale(1)",
     opacity: leaving ? 0 : 1,
     transition: `top ${REVEAL_DURATION_MS}ms ease, transform ${REVEAL_DURATION_MS}ms ease, opacity ${EXIT_DURATION_MS}ms ease`,
+    zIndex: 30,
   };
 
   const buttonsRowStyle: CSSProperties = {
@@ -53,34 +55,13 @@ export default function SplashPage() {
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-black">
-      <picture>
-        <source
-          srcSet="/videos/posters/splash-intro-poster-640.webp 640w, /videos/posters/splash-intro-poster-1280.webp 1280w, /videos/posters/splash-intro-poster-1920.webp 1920w"
-          sizes="100vw"
-          type="image/webp"
-        />
-        <img
-          src="/videos/splash-intro-poster.jpg"
-          alt=""
-          className="absolute inset-0 z-0 h-full w-full object-cover"
-          fetchPriority="high"
-          decoding="async"
-          sizes="100vw"
-          srcSet="/videos/splash-intro-poster.jpg 1920w"
-        />
-      </picture>
-      <video
-        className="absolute inset-0 z-0 h-full w-full object-cover"
-        src="/videos/splash-intro.mp4"
-        autoPlay
-        muted
-        loop
-        playsInline
-      />
-      <div className="absolute inset-0 z-0 bg-black/45" />
+      <HeroBackgroundVideo posterBase="/videos/splash-intro-poster.jpg" videoClassName="z-0">
+        <source src="/videos/splash-intro.mp4" />
+      </HeroBackgroundVideo>
+      <div className="absolute inset-0 z-20 bg-black/45" />
 
       <div
-        className="absolute right-4 top-4 z-10 sm:right-6 sm:top-6"
+        className="absolute right-4 top-4 z-30 sm:right-6 sm:top-6"
         style={{ opacity: leaving ? 0 : 1, transition: `opacity ${EXIT_DURATION_MS}ms ease` }}
       >
         <CrmEntryButton variant="dark" />
@@ -103,7 +84,7 @@ export default function SplashPage() {
 
       <div
         style={buttonsRowStyle}
-        className="z-10 flex items-end justify-between gap-4 px-4 sm:px-12"
+        className="z-30 flex items-end justify-between gap-4 px-4 sm:px-12"
       >
         <Link
           href="/taxi"
