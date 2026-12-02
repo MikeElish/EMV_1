@@ -124,7 +124,7 @@ export async function createManualOrderRecord(input: ManualOrderRecordInput, cre
           deliveryNote: deliveryNote || null,
           comment: comment || null,
           deliveryPaidByRecipient,
-          totalAmount: items.reduce((sum, i) => sum + i.price * i.quantity, 0) + deliveryFee,
+          totalAmount: items.reduce((sum, i) => sum + BigInt(i.price) * BigInt(i.quantity), BigInt(0)) + BigInt(deliveryFee),
           deliveryFee,
           userId: customerUserId || null,
           buyerCompanyId,

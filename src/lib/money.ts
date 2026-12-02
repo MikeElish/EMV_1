@@ -18,27 +18,31 @@ const adminFormatter = new Intl.NumberFormat("ru-RU", {
   maximumFractionDigits: 2,
 });
 
+function toNumber(minorUnits: number | bigint): number {
+  return typeof minorUnits === "bigint" ? Number(minorUnits) : minorUnits;
+}
+
 /** price/stock amounts are stored in kopecks (minor units) to avoid float rounding errors */
-export function formatRub(minorUnits: number): string {
-  return formatter.format(minorUnits / 100);
+export function formatRub(minorUnits: number | bigint): string {
+  return formatter.format(toNumber(minorUnits) / 100);
 }
 
 /** Admin UI price formatter: always shows exactly 2 decimal places. */
-export function formatAdminPrice(minorUnits: number): string {
-  return adminFormatter.format(minorUnits / 100);
+export function formatAdminPrice(minorUnits: number | bigint): string {
+  return adminFormatter.format(toNumber(minorUnits) / 100);
 }
 
 /** A product with no price yet (0) is sold «по запросу»: the manager names the price. */
 export const PRICE_ON_REQUEST = "По запросу";
 
 /** Shop prices: «По запросу» instead of 0 ₽. */
-export function formatShopPrice(minorUnits: number): string {
+export function formatShopPrice(minorUnits: number | bigint): string {
   return minorUnits > 0 ? formatRub(minorUnits) : PRICE_ON_REQUEST;
 }
 
 /** Same as formatRub, but always shows exactly 2 decimal places (e.g. for VAT breakdowns). */
-export function formatRubPrecise(minorUnits: number): string {
-  return preciseFormatter.format(minorUnits / 100);
+export function formatRubPrecise(minorUnits: number | bigint): string {
+  return preciseFormatter.format(toNumber(minorUnits) / 100);
 }
 
 /**

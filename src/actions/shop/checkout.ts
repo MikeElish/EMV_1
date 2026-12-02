@@ -85,13 +85,13 @@ export async function createOrder(
   const priced = await priceCart(items);
   if (!priced.ok) return priced;
   let orderItemsData = priced.lines;
-  let totalAmount = orderItemsData.reduce((s, l) => s + l.priceSnapshot * l.quantity, 0);
+  let totalAmount = orderItemsData.reduce((s, l) => s + BigInt(l.priceSnapshot) * BigInt(l.quantity), BigInt(0));
 
   const deliveryMethod = deliveryMethodFromNote(deliveryNote);
   let deliveryFee = 0;
   if (!deliveryPaidByRecipient && (deliveryMethod === "ADDRESS" || deliveryMethod === "TERMINAL")) {
     deliveryFee = deliveryMethod === "TERMINAL" ? 2500_00 : 5000_00;
-    totalAmount += deliveryFee;
+    totalAmount += BigInt(deliveryFee);
   }
 
   // Guest checkout stays the default -- if the shopper happens to be logged

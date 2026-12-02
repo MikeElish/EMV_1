@@ -432,7 +432,7 @@ export async function updateManualOrder(
     deliveryFee = deliveryMethod === "TERMINAL" ? 2500_00 : 5000_00;
   }
 
-  const totalAmount = items.reduce((sum, i) => sum + i.price * i.quantity, 0) + deliveryFee;
+  const totalAmount = items.reduce((sum, i) => sum + BigInt(i.price) * BigInt(i.quantity), BigInt(0)) + BigInt(deliveryFee);
 
   const deletableItemIds = order.items
     .filter((i) => i.status === "IN_PROGRESS" && !i.paid)

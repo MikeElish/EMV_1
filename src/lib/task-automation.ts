@@ -109,7 +109,7 @@ export async function createOrderTask(orderId: string) {
   );
 }
 
-export async function createPaymentTask(orderId: string, amount: number) {
+export async function createPaymentTask(orderId: string, amount: number | bigint) {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     select: { orderNumber: true, managerId: true },
@@ -117,12 +117,13 @@ export async function createPaymentTask(orderId: string, amount: number) {
   if (!order) return;
   const assigneeId = await resolveAssignee(order.managerId);
   if (!assigneeId) return;
+  const amountNum = typeof amount === "bigint" ? Number(amount) : amount;
   await ensureEmvTask(
     {
       assigneeId,
       basis: "CUSTOMER_ORDER",
       kind: "PAY",
-      description: `По заказу ${order.orderNumber} поступила оплата в размере ${(amount / 100).toLocaleString("ru-RU")} ₽. Создайте Заказ поставщику или отгрузите товар.`,
+      description: `По заказу ${order.orderNumber} поступила оплата в размере ${(amountNum / 100).toLocaleString("ru-RU")} ₽. Создайте Заказ поставщику или отгрузите товар.`,
       sourceType: "ORDER",
       sourceId: orderId,
       sourceNumber: order.orderNumber,

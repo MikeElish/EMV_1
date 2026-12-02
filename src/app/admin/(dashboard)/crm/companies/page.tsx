@@ -51,7 +51,7 @@ export default async function CrmCompaniesPage() {
       id: order.id,
       orderNumber: order.orderNumber,
       createdAt: order.createdAt,
-      totalAmount: order.totalAmount,
+      totalAmount: Number(order.totalAmount),
       shippedAt: order.shippedAt,
       paidAmount,
       shippedAmount,

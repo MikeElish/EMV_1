@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getMarkups } from "@/lib/price-settings";
 import { applyMarkup, markupOf, tierPrice, type Markups, type PriceTier } from "@/lib/pricing";
+import { logisticsDaysFromSettings } from "@/lib/logistics";
 
 /** Supplier-specific default quality when none is supplied by the import or portal. */
 const DEFAULT_QUALITY_BY_SUPPLIER: Record<string, string> = {
@@ -219,10 +220,19 @@ export type { ShopOffer };
  */
 export async function getShopOffers(productIds: string[], tier: PriceTier | null = null): Promise<Record<string, ShopOffer[]>> {
   if (!productIds.length) return {};
-  const [offers, pricing, products, defaults] = await Promise.all([
+  const [offers, pricing, products, defaults, logisticsSettings] = await Promise.all([
     prisma.supplierOffer.findMany({
       where: { productId: { in: productIds }, noOffer: false, price: { gt: 0 } },
-      select: { id: true, productId: true, price: true, deliveryDays: true, quality: true, selected: true },
+      select: {
+        id: true,
+        productId: true,
+        price: true,
+        deliveryDays: true,
+        quality: true,
+        selected: true,
+        supplierId: true,
+        supplier: { select: { country: true, city: true } },
+      },
     }),
     prisma.productPricing.findMany({
       where: { productId: { in: productIds } },
@@ -230,6 +240,7 @@ export async function getShopOffers(productIds: string[], tier: PriceTier | null
     }),
     prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, price: true } }),
     getMarkups(),
+    prisma.logisticsSetting.findMany(),
   ]);
   const pricingOf = new Map(pricing.map((p) => [p.productId, p]));
   const purchaseOf = new Map(pricing.map((p) => [p.productId, p.purchasePrice]));
@@ -244,13 +255,16 @@ export async function getShopOffers(productIds: string[], tier: PriceTier | null
     const purchase = purchaseOf.get(productId) ?? 0;
     const markup = purchase > 0 && sitePrice > 0 ? markupOf(purchase, sitePrice) : defaults.wholesaleMarkup;
     result[productId] = list
-      .map((o) => ({
-        id: o.id,
-        quality: o.quality,
-        price: o.selected ? sitePrice : applyMarkup(o.price, markup),
-        deliveryDays: o.deliveryDays,
-        main: o.selected,
-      }))
+      .map((o) => {
+        const logisticsDays = logisticsDaysFromSettings(logisticsSettings, o.supplier?.country, o.supplier?.city);
+        return {
+          id: o.id,
+          quality: o.quality,
+          price: o.selected ? sitePrice : applyMarkup(o.price, markup),
+          deliveryDays: o.deliveryDays === null ? null : o.deliveryDays + logisticsDays,
+          main: o.selected,
+        };
+      })
       .filter((o) => o.price > 0)
       .sort((a, b) => a.price - b.price);
     if (result[productId].length < 1) delete result[productId];

@@ -354,7 +354,7 @@ model Order {
   customerEmail      String?
   deliveryNote       String?
   status             OrderStatus        @default(AWAITING_PAYMENT)
-  totalAmount        Int
+  totalAmount        BigInt
   deliveryFee        Int                @default(0)
   deliveryPaidByRecipient Boolean     @default(true)
   comment            String?

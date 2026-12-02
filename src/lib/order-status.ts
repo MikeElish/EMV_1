@@ -88,7 +88,10 @@ function orderSummary(lines: SummaryLine[], deliveryFee: number = 0) {
   const dates = active.map((l) => l.deliveryDate?.getTime()).filter((t): t is number => t !== undefined);
   return {
     status: aggregateOrderStatus(lines.map((l) => l.status)),
-    totalAmount: active.reduce((sum, l) => sum + l.priceSnapshot * l.quantity + l.bonus, 0) + deliveryFee,
+    totalAmount: active.reduce(
+      (sum, l) => sum + BigInt(l.priceSnapshot) * BigInt(l.quantity) + BigInt(l.bonus),
+      BigInt(0)
+    ) + BigInt(deliveryFee),
     paid: active.length > 0 && unpaid.length === 0,
     deferred: unpaid.length > 0 && unpaid.every((l) => l.deferred),
     deliveryDate: dates.length ? new Date(Math.max(...dates)) : null,

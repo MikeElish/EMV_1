@@ -8,10 +8,10 @@ export type CompanyOrderRow = {
   id: string;
   orderNumber: string;
   createdAt: Date;
-  totalAmount: number;
+  totalAmount: number | bigint;
   shippedAt: Date | null;
-  paidAmount: number;
-  shippedAmount: number;
+  paidAmount: number | bigint;
+  shippedAmount: number | bigint;
 };
 
 export function CompanyBalanceTab({ orders }: { orders: CompanyOrderRow[] }) {

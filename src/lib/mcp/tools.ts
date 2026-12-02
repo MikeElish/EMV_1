@@ -26,7 +26,7 @@ type Tool = {
 
 class ToolError extends Error {}
 
-const rub = (kopecks: number) => Math.round(kopecks) / 100;
+const rub = (kopecks: number | bigint) => Math.round(Number(kopecks)) / 100;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const limitOf = (v: unknown, max: number, fallback: number) =>
   typeof v === "number" && v > 0 ? Math.min(Math.floor(v), max) : fallback;

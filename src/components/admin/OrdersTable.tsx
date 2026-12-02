@@ -342,7 +342,7 @@ export function OrdersTable({
         return false;
       if (filters.inStock && !has(String(item.product?.stock ?? ""), filters.inStock)) return false;
       if (filters.price && !has(String(orderLineUnitPrice(item) / 100), filters.price)) return false;
-      if (filters.total && !has(String((grouped ? order.totalAmount : orderLineTotal(item)) / 100), filters.total))
+      if (filters.total && !has(String((grouped ? Number(order.totalAmount) : orderLineTotal(item)) / 100), filters.total))
         return false;
       if (filters.extra && !has(String(extra / 100), filters.extra)) return false;
       const margin = grouped ? orderMargin(order) : lineMargin(item, order);

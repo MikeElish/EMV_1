@@ -46,11 +46,11 @@ export default async function ProductPage({ params }: PageProps<"/shop/product/[
 
   const attributes = product.attributes as Attributes;
 
-  const [offers, mainOffer, related] = await Promise.all([
+  const [offers, related] = await Promise.all([
     getShopOffers([product.id]),
-    prisma.supplierOffer.findFirst({ where: { productId: product.id, selected: true, noOffer: false }, select: { deliveryDays: true } }),
     relatedProducts(product),
   ]);
+  const mainOffer = offers[product.id]?.find((o) => o.main);
   const intro = productIntro({ ...product, categoryName: product.category.name, deliveryDays: mainOffer?.deliveryDays ?? null });
   const prices = [product.price, ...(offers[product.id] ?? []).map((o) => o.price)].filter((p) => p > 0);
 
