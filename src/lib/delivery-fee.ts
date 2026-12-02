@@ -1,4 +1,3 @@
-import "server-only";
 import { prisma } from "@/lib/prisma";
 import { DELIVERY_SERVICE_ID } from "@/lib/order-status";
 import { refreshOrder } from "@/lib/order-status";
