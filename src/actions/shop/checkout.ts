@@ -13,6 +13,7 @@ import { sessionPriceTier } from "@/lib/customer-pricing";
 import { tierPrice } from "@/lib/pricing";
 import { applyOrderSurcharges, quoteSurcharges } from "@/lib/order-surcharge";
 import { createOrderTask } from "@/lib/task-automation";
+import { createDeliveryExtraCost, deliveryFeeForMethod, distributeDeliveryFee } from "@/lib/delivery-fee";
 
 export type CheckoutResult =
   | { ok: true; orderNumber: string }
@@ -90,9 +91,18 @@ export async function createOrder(
   const deliveryMethod = deliveryMethodFromNote(deliveryNote);
   let deliveryFee = 0;
   if (!deliveryPaidByRecipient && (deliveryMethod === "ADDRESS" || deliveryMethod === "TERMINAL")) {
-    deliveryFee = deliveryMethod === "TERMINAL" ? 2500_00 : 5000_00;
-    totalAmount += BigInt(deliveryFee);
+    deliveryFee = deliveryFeeForMethod(deliveryMethod);
+    const feeDistribution = distributeDeliveryFee(
+      orderItemsData.map((l) => ({ id: l.productId, quantity: l.quantity, priceSnapshot: l.priceSnapshot, status: "CHECKING" })),
+      deliveryFee
+    );
+    const feeByProduct = new Map(feeDistribution.map((d) => [d.itemId, d.priceSnapshot]));
+    orderItemsData = orderItemsData.map((l) => ({
+      ...l,
+      priceSnapshot: feeByProduct.get(l.productId) ?? l.priceSnapshot,
+    }));
   }
+  totalAmount = orderItemsData.reduce((s, l) => s + BigInt(l.priceSnapshot) * BigInt(l.quantity), BigInt(0));
 
   // Guest checkout stays the default -- if the shopper happens to be logged
   // in as a Покупатель at the moment of checkout, the order is silently
@@ -146,7 +156,7 @@ export async function createOrder(
           customerEmail,
           deliveryNote,
           totalAmount,
-          deliveryFee,
+          deliveryFee: 0,
           deliveryPaidByRecipient,
           userId,
           deferred,
@@ -166,6 +176,9 @@ export async function createOrder(
 
       await orderMissingFromSuppliers(order.id);
       await applyOrderSurcharges(order.id);
+      if (deliveryFee > 0) {
+        await createDeliveryExtraCost(prisma, order.id, deliveryFee, managerId);
+      }
       await createOrderTask(order.id);
       return { ok: true, orderNumber: order.orderNumber };
     } catch (error) {

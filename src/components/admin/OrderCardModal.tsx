@@ -8,8 +8,7 @@ import { ORDER_STATUS_LABELS } from "@/lib/validators/orders";
 import { DELIVERY_METHOD_LABELS } from "@/lib/delivery";
 import { orderLineTotal, formatOrderLineUnitPrice } from "@/lib/order-pricing";
 import { PRICE_TIER_LABELS } from "@/lib/pricing";
-import { removeOrderDeliveryFee, updateOrderPriceTier } from "@/actions/admin/orders";
-import { useRole } from "@/components/admin/AccessContext";
+import { updateOrderPriceTier } from "@/actions/admin/orders";
 import type { OrderRow } from "@/components/admin/OrdersTable";
 import type { CompanyPriceType } from "@prisma/client";
 
@@ -37,7 +36,6 @@ export function OrderCardModal({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const role = useRole();
   const customer = customerOf(order);
   const currentType = order.buyerCompany?.priceType ?? "WHOLESALE";
   const currentMarkup = order.buyerCompany?.individualMarkup ?? 0;
@@ -45,12 +43,6 @@ export function OrderCardModal({
   const [markup, setMarkup] = useState<number>(currentMarkup);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const [pendingRemove, startRemove] = useTransition();
-  const canRemoveDelivery =
-    order.canEdit &&
-    role === "OWNER" &&
-    order.deliveryFee > 0 &&
-    order.deliveryPaidByRecipient === false;
 
   function confirm() {
     start(async () => {
@@ -62,17 +54,6 @@ export function OrderCardModal({
       }
       router.refresh();
       onClose();
-    });
-  }
-
-  function handleRemoveDelivery() {
-    startRemove(async () => {
-      const result = await removeOrderDeliveryFee(order.id);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      router.refresh();
     });
   }
 
@@ -193,31 +174,7 @@ export function OrderCardModal({
                 </td>
               </tr>
             ))}
-            {order.deliveryFee > 0 && (
-              <tr className="border-b border-foreground/10">
-                <td className="py-2 pr-4">{order.items.length + 1}</td>
-                <td className="py-2 pr-4" colSpan={4}>
-                  Услуга по организации доставки (экспедированию) малогабаритного груза
-                </td>
-                <td className="py-2 pr-4">{formatAdminPrice(order.deliveryFee)}</td>
-                <td className="py-2 pr-4">—</td>
-                <td className="py-2 text-right">
-                  {canRemoveDelivery ? (
-                    <button
-                      type="button"
-                      onClick={handleRemoveDelivery}
-                      disabled={pendingRemove}
-                      title="Удалить стоимость доставки"
-                      className="text-red-600 hover:text-red-700 disabled:opacity-50"
-                    >
-                      ✕
-                    </button>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-              </tr>
-            )}
+
           </tbody>
         </table>
       </div>

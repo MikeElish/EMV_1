@@ -377,12 +377,6 @@ export default function CheckoutPage() {
               </div>
             )}
             {deliveryFee > 0 && (
-              <div className="flex justify-between pt-1">
-                <span className="text-sm">Услуга по организации доставки (экспедированию) малогабаритного груза</span>
-                <span className="text-sm font-medium">{formatRub(deliveryFee)}</span>
-              </div>
-            )}
-            {deliveryFee > 0 && (
               <p className="pt-1 text-xs text-foreground/60">
                 ВНИМАНИЕ! Финальная стоимость заказа может отличаться в зависимости от доставки.
               </p>

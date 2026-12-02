@@ -19,7 +19,7 @@ import { parseSupplierCurrency } from "@/lib/supplier-currency";
 // them. Every status change goes through setLineStatuses so stock, totals,
 // the shipping date and the customer's letters stay consistent.
 
-type Db = Prisma.TransactionClient | typeof prisma;
+export type Db = Prisma.TransactionClient | typeof prisma;
 
 /** The lines' common status, or the least advanced one while they differ. */
 export function aggregateOrderStatus(statuses: OrderStatus[]): OrderStatus {

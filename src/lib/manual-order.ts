@@ -7,6 +7,7 @@ import { aggregateOrderStatus, initialLineStatuses, orderMissingFromSuppliers } 
 import { deliveryMethodFromNote } from "@/lib/delivery";
 import { applyOrderSurcharges } from "@/lib/order-surcharge";
 import { createOrderTask } from "@/lib/task-automation";
+import { createDeliveryExtraCost, deliveryFeeForMethod, distributeDeliveryFee } from "@/lib/delivery-fee";
 import {
   manualOrderSchema,
   ownCompanyManualOrderSchema,
@@ -39,7 +40,8 @@ export async function createManualOrderRecord(input: ManualOrderRecordInput, cre
     }
     orderInput = ownParsed.data;
   }
-  const { customerId, companyId, customerName, customerPhone, customerEmail, deliveryNote, comment, deliveryPaidByRecipient, items } = orderInput;
+  const { customerId, companyId, customerName, customerPhone, customerEmail, deliveryNote, comment, deliveryPaidByRecipient } = orderInput;
+  let { items } = orderInput;
 
   let deferred = false;
   // Отчёты → Бонусы: the client company's manager, else whoever makes it.
@@ -107,7 +109,13 @@ export async function createManualOrderRecord(input: ManualOrderRecordInput, cre
   const deliveryMethod = deliveryMethodFromNote(deliveryNote);
   let deliveryFee = 0;
   if (!deliveryPaidByRecipient && (deliveryMethod === "ADDRESS" || deliveryMethod === "TERMINAL")) {
-    deliveryFee = deliveryMethod === "TERMINAL" ? 2500_00 : 5000_00;
+    deliveryFee = deliveryFeeForMethod(deliveryMethod);
+    const feeDistribution = distributeDeliveryFee(
+      items.map((i) => ({ id: i.productId, quantity: i.quantity, priceSnapshot: i.price, status: "CHECKING" })),
+      deliveryFee
+    );
+    const feeByProduct = new Map(feeDistribution.map((d) => [d.itemId, d.priceSnapshot]));
+    items = items.map((i) => ({ ...i, price: feeByProduct.get(i.productId) ?? i.price }));
   }
 
   const statuses = await initialLineStatuses(items, deferred);
@@ -124,8 +132,8 @@ export async function createManualOrderRecord(input: ManualOrderRecordInput, cre
           deliveryNote: deliveryNote || null,
           comment: comment || null,
           deliveryPaidByRecipient,
-          totalAmount: items.reduce((sum, i) => sum + BigInt(i.price) * BigInt(i.quantity), BigInt(0)) + BigInt(deliveryFee),
-          deliveryFee,
+          totalAmount: items.reduce((sum, i) => sum + BigInt(i.price) * BigInt(i.quantity), BigInt(0)),
+          deliveryFee: 0,
           userId: customerUserId || null,
           buyerCompanyId,
           managerId,
@@ -148,6 +156,9 @@ export async function createManualOrderRecord(input: ManualOrderRecordInput, cre
 
       await orderMissingFromSuppliers(created.id);
       await applyOrderSurcharges(created.id);
+      if (deliveryFee > 0) {
+        await createDeliveryExtraCost(prisma, created.id, deliveryFee, managerId);
+      }
       await createOrderTask(created.id);
       revalidatePath("/admin/crm/orders");
       revalidatePath("/admin/warehouse/replenishment");

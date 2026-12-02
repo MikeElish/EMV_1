@@ -9,6 +9,7 @@ import {
   deleteOrderDocumentFile,
 } from "@/lib/order-document-storage";
 import { applyPaymentTerms, DELIVERY_SERVICE_ID, refreshOrder, releaseAwaitingSupply, setLineStatuses, targetLines } from "@/lib/order-status";
+import { absorbDeliveryFee } from "@/lib/delivery-fee";
 import { sendDeliveryChangeLetter } from "@/lib/order-notifications";
 import { issueOrderInvoice } from "@/lib/order-invoice";
 import { applyOrderSurcharges } from "@/lib/order-surcharge";
@@ -302,6 +303,11 @@ export async function updateLineDelivery(
   const assignmentDenied = await assignedOrderDenied(target.orderId);
   if (assignmentDenied) return assignmentDenied;
 
+  const order = await prisma.order.findUnique({
+    where: { id: target.orderId },
+    select: { deliveryFee: true, deliveryPaidByRecipient: true, managerId: true },
+  });
+
   const lines = await prisma.orderItem.findMany({ where: { id: { in: target.ids } } });
   const asked: string[] = [];
   for (const line of lines) {
@@ -332,9 +338,18 @@ export async function updateLineDelivery(
       console.error("[orders] delivery change letter failed", target.orderId, error)
     );
   }
+
+  // Legacy orders still store deliveryFee separately: fold it into the lines.
+  if (
+    (method === "ADDRESS" || method === "TERMINAL") &&
+    order?.deliveryPaidByRecipient === false &&
+    (order?.deliveryFee ?? 0) > 0
+  ) {
+    await absorbDeliveryFee(prisma, target.orderId, method, order.managerId);
+  }
+
   revalidateOrders();
-  return { ok: true };
-}
+  return { ok: true };}
 
 /**
  * Delivery days changed in CRM for ADDRESS/TERMINAL lines. Applies the same
