@@ -36,15 +36,9 @@ export const ACCESS_GROUPS: AccessGroup[] = [
       { key: "crm.newsletter", label: "Рассылка", path: "/admin/crm/newsletter" },
     ],
   },
-  {
-    label: "Штат",
-    path: "/admin/employees",
-    sections: [
-      { key: "employees.staff", label: "Штат", path: "/admin/employees" },
-      { key: "employees.timesheet", label: "Табель", path: "/admin/employees/timesheet" },
-      { key: "employees.structure", label: "Структура", path: "/admin/employees/structure" },
-    ],
-  },
+  { label: "Сотрудники", path: "/admin/employees", sections: [{ key: "employees.staff", label: "Сотрудники", path: "/admin/employees" }] },
+  { label: "Табель", path: "/admin/employees/timesheet", sections: [{ key: "employees.timesheet", label: "Табель", path: "/admin/employees/timesheet" }] },
+  { label: "Структура", path: "/admin/employees/structure", sections: [{ key: "employees.structure", label: "Структура", path: "/admin/employees/structure" }] },
   {
     label: "Финансы",
     path: "/admin/finance",
