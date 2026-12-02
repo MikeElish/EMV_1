@@ -3,7 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   serverExternalPackages: ["pdfkit", "exceljs"],
   async redirects() {
-    return [{ source: "/p", destination: "/shop", permanent: true }];
+    return [
+      { source: "/p", destination: "/shop", permanent: true },
+      { source: "/shop/c/:path*", destination: "/shop/categories/:path*", permanent: true },
+    ];
   },
   async headers() {
     return [
@@ -14,6 +17,12 @@ const nextConfig: NextConfig = {
             key: "Link",
             value: "</videos/splash-intro-poster.jpg>; rel=preload; as=image",
           },
+        ],
+      },
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Link", value: "<https://mc.yandex.ru>; rel=preconnect" },
         ],
       },
     ];

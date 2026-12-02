@@ -71,12 +71,29 @@ export default async function BrandPage({ params }: PageProps<"/shop/brands/[slu
     ],
   };
 
+  const categoryList = [...categories.values()];
+  const itemListLd = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: `Категории запчастей ${brand.name}`,
+    itemListElement: categoryList.map((c, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: c.name,
+      item: absoluteUrl(`/shop/categories/${c.slug}?brand=${encodeURIComponent(brand.name)}`),
+    })),
+  };
+
   return (
     <ShopOffersProvider offers={offers}>
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, "\\u003c") }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListLd).replace(/</g, "\\u003c") }}
         />
         <nav className="text-sm text-foreground/50">
           <Link href="/shop" className="hover:underline">

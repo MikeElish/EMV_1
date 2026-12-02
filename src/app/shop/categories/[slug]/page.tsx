@@ -84,6 +84,21 @@ export default async function CategoryPage({
     ],
   };
 
+  const itemListLd =
+    brands.length > 0
+      ? {
+          "@context": "https://schema.org",
+          "@type": "ItemList",
+          name: `Бренды в категории ${category.name}`,
+          itemListElement: brands.map((b, i) => ({
+            "@type": "ListItem",
+            position: i + 1,
+            name: b,
+            item: absoluteUrl(`/shop/categories/${category.slug}?brand=${encodeURIComponent(b)}`),
+          })),
+        }
+      : null;
+
   return (
     <ShopOffersProvider offers={offers}>
       <section className="mx-auto max-w-6xl px-4 sm:px-6 py-16">
@@ -91,6 +106,12 @@ export default async function CategoryPage({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, "\\u003c") }}
         />
+        {itemListLd && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListLd).replace(/</g, "\\u003c") }}
+          />
+        )}
         <h1 className="text-3xl font-bold">{category.name}</h1>
 
         <div className="mt-6 flex flex-wrap gap-6 text-sm">

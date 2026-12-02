@@ -33,11 +33,27 @@ export default async function BrandsPage() {
     ],
   };
 
+  const itemListLd = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "Бренды запчастей",
+    itemListElement: brands.map((b, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: b.name,
+      item: absoluteUrl(`/shop/brands/${b.slug}`),
+    })),
+  };
+
   return (
     <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, "\\u003c") }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListLd).replace(/</g, "\\u003c") }}
       />
       <nav className="text-sm text-foreground/50">
         <Link href="/shop" className="hover:underline">

@@ -4,10 +4,12 @@ export function ProtectedImage({
   src,
   alt,
   className,
+  loading = "lazy",
 }: {
   src: string;
   alt: string;
   className?: string;
+  loading?: "lazy" | "eager";
 }) {
   const webpSrc = src.match(/\.jpe?g$/i) ? src.replace(/\.jpe?g$/i, ".webp") : null;
 
@@ -16,7 +18,7 @@ export function ProtectedImage({
     <img
       src={src}
       alt={alt}
-      loading="lazy"
+      loading={loading}
       decoding="async"
       draggable={false}
       onContextMenu={(e) => e.preventDefault()}

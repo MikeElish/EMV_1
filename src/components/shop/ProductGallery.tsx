@@ -72,7 +72,7 @@ export function ProductGallery({ images, alt }: { images: string[]; alt: string 
           tabIndex={-1}
           className={`block h-full w-full ${many ? "cursor-pointer" : "cursor-default"}`}
         >
-          <ProtectedImage src={images[index]} alt={alt} className="h-full w-full object-cover" />
+          <ProtectedImage src={images[index]} alt={alt} loading="eager" className="h-full w-full object-cover" />
         </button>
         {many && (
           <>

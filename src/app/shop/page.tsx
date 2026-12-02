@@ -125,6 +125,27 @@ export default async function ShopHomePage() {
     },
   };
 
+  const itemListLd = (title: string, items: { name: string; url: string }[]) => ({
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: title,
+    itemListElement: items.map((item, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: item.name,
+      item: item.url,
+    })),
+  });
+
+  const popularCategoriesLd = itemListLd(
+    "Популярные категории",
+    popularCategories.map((c) => ({ name: c.name, url: absoluteUrl(`/shop/categories/${c.slug}`) })),
+  );
+  const popularBrandsLd = itemListLd(
+    "Популярные бренды",
+    popularBrands.map((b) => ({ name: b.name, url: absoluteUrl(`/shop/brands/${b.slug}`) })),
+  );
+
   return (
     <ShopOffersProvider offers={offers}>
       <>
@@ -135,6 +156,14 @@ export default async function ShopHomePage() {
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(videoLd).replace(/</g, "\\u003c") }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(popularCategoriesLd).replace(/</g, "\\u003c") }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(popularBrandsLd).replace(/</g, "\\u003c") }}
         />
         <section className="relative overflow-hidden">
           <video
