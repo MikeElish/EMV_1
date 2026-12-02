@@ -24,7 +24,8 @@ export async function createCategory(input: CategoryInput): Promise<ActionResult
     return { ok: false, error: "Категория с таким slug уже существует" };
   }
 
-  await prisma.category.create({ data: parsed.data });
+  const data = cleanCategoryInput(parsed.data);
+  await prisma.category.create({ data });
   revalidatePath("/admin/crm/categories");
   revalidatePath("/shop");
   revalidatePath("/shop/cart");
@@ -50,10 +51,12 @@ export async function updateCategory(
     return { ok: false, error: "Категория с таким slug уже существует" };
   }
 
-  await prisma.category.update({ where: { id }, data: parsed.data });
+  const data = cleanCategoryInput(parsed.data);
+  await prisma.category.update({ where: { id }, data });
   revalidatePath("/admin/crm/categories");
   revalidatePath("/shop");
   revalidatePath("/shop/cart");
+  revalidatePath(`/shop/categories/${data.slug}`);
   return { ok: true };
 }
 
@@ -91,6 +94,17 @@ export async function setCategoryActive(id: string, isActive: boolean): Promise<
   revalidatePath("/admin/crm/products");
   revalidatePath("/shop", "layout");
   return { ok: true, products: switched.count, skipped };
+}
+
+function cleanCategoryInput(input: CategoryInput) {
+  return {
+    name: input.name,
+    slug: input.slug,
+    metaTitle: input.metaTitle?.trim() || null,
+    metaDescription: input.metaDescription?.trim() || null,
+    h1: input.h1?.trim() || null,
+    description: input.description?.trim() || null,
+  };
 }
 
 export async function deleteCategory(id: string): Promise<ActionResult> {

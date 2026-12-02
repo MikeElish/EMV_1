@@ -16,9 +16,16 @@ export async function generateMetadata({ params }: PageProps<"/shop/categories/[
     include: { _count: { select: { products: { where: { isActive: true } } } } },
   });
   if (!category || !category.isActive) return {};
+  const productCount = positions(category._count.products);
+  const title =
+    category.metaTitle?.trim() ||
+    `${category.name} для спецтехники — купить ${SHOP_CITY_IN}`;
+  const description =
+    category.metaDescription?.trim() ||
+    `${category.name} для спецтехники: ${productCount} в каталоге ${SHOP_NAME}. Подбор по артикулу, прямые поставки от производителей, цены на сайте.`;
   return {
-    title: `${category.name} для спецтехники — купить ${SHOP_CITY_IN}`,
-    description: `${category.name} для спецтехники: ${positions(category._count.products)} в каталоге ${SHOP_NAME}. Подбор по артикулу, прямые поставки от производителей, цены на сайте.`,
+    title,
+    description,
     // Brand / sort filters are the same page for the search engines.
     alternates: { canonical: `/shop/categories/${category.slug}` },
   };
@@ -112,7 +119,10 @@ export default async function CategoryPage({
             dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListLd).replace(/</g, "\\u003c") }}
           />
         )}
-        <h1 className="text-3xl font-bold">{category.name}</h1>
+        <h1 className="text-3xl font-bold">{category.h1?.trim() || category.name}</h1>
+        {category.description?.trim() && (
+          <div className="mt-4 max-w-3xl text-foreground/80">{category.description.trim()}</div>
+        )}
 
         <div className="mt-6 flex flex-wrap gap-6 text-sm">
           {brands.length > 0 && (

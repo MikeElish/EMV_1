@@ -104,7 +104,14 @@ export function CategoriesTable({ categories }: { categories: CategoryRow[] }) {
             />
           </div>
           <CategoryForm
-            initial={{ name: selected.name, slug: selected.slug }}
+            initial={{
+              name: selected.name,
+              slug: selected.slug,
+              metaTitle: selected.metaTitle ?? undefined,
+              metaDescription: selected.metaDescription ?? undefined,
+              h1: selected.h1 ?? undefined,
+              description: selected.description ?? undefined,
+            }}
             onSubmit={(input) => updateCategory(selected.id, input)}
             onSuccess={close}
           />
