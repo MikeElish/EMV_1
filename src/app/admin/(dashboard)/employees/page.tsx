@@ -2,6 +2,7 @@ import { requireSection } from "@/lib/access-server";
 import { prisma } from "@/lib/prisma";
 import { CrmPage } from "@/components/admin/CrmTableFrame";
 import { EmployeesTable } from "@/components/admin/EmployeesTable";
+import { EmployeesTabs } from "@/components/admin/EmployeesTabs";
 
 export default async function EmployeesPage() {
   await requireSection("employees.staff", "view");
@@ -23,7 +24,8 @@ export default async function EmployeesPage() {
 
   return (
     <CrmPage>
-      <h1 className="text-2xl font-bold">Сотрудники</h1>
+      <h1 className="text-2xl font-bold">Штат</h1>
+      <EmployeesTabs active="staff" />
       <div className="mt-4">
         <EmployeesTable
           employees={employees.map((e) => ({
