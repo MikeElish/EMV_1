@@ -145,10 +145,10 @@ function SearchPicker<T extends { id: string }>({
   );
 }
 
-function supplierDisplayName(supplier: { name: string | null; city: string | null }, role: string | null) {
+function supplierDisplayName(supplier: { name: string | null; city: string | null; country: string | null }, role: string | null) {
   const privileged = ["OWNER", "ADMIN", "SUPPLIER", "ACCOUNTANT"].includes(role ?? "");
   if (privileged) return supplier.name ?? "Поставщик";
-  return supplier.city ?? "—";
+  return supplier.city ?? supplier.country ?? "—";
 }
 
 const filterBuyer = (b: Buyer, q: string) =>
@@ -620,7 +620,7 @@ export function NewOrderModal({
                                     <span className="mt-1 block text-xs text-foreground/50">
                                       {p.supplierOffers.map((offer) => (
                                         <span key={offer.id} className="block">
-                                          {supplierDisplayName(offer.supplier ?? { name: null, city: null }, role)} · {formatSupplierCurrency(offer.quotedPrice ?? offer.price, parseSupplierCurrency(offer.currency) ?? "RUB")}
+                                          {supplierDisplayName(offer.supplier ?? { name: null, city: null, country: null }, role)} · {formatSupplierCurrency(offer.quotedPrice ?? offer.price, parseSupplierCurrency(offer.currency) ?? "RUB")}
                                           {" · "}{offer.deliveryDays === null ? "срок не указан" : `${offer.deliveryDays} дн.`}
                                         </span>
                                       ))}
@@ -642,7 +642,7 @@ export function NewOrderModal({
                                 emptyLabel="Поставщик не выбран"
                                 options={product.supplierOffers.map((offer) => ({
                                   value: offer.id,
-                                  label: `${supplierDisplayName(offer.supplier ?? { name: null, city: null }, role)} · ${formatSupplierCurrency(offer.quotedPrice ?? offer.price, parseSupplierCurrency(offer.currency) ?? "RUB")}`,
+                                  label: `${supplierDisplayName(offer.supplier ?? { name: null, city: null, country: null }, role)} · ${formatSupplierCurrency(offer.quotedPrice ?? offer.price, parseSupplierCurrency(offer.currency) ?? "RUB")}`,
                                   hint: `${offer.deliveryDays === null ? "срок не указан" : `${offer.deliveryDays} дн.`} · ${formatAdminPrice(offer.price)}`,
                                 }))}
                                 placeholder="Выберите поставщика и срок"

@@ -25,6 +25,7 @@ export type OfferRow = {
   id: string;
   supplierName: string | null;
   supplierCity: string | null;
+  supplierCountry: string | null;
   price: number;
   deliveryDays: number | null;
   quality: string | null;
@@ -36,12 +37,12 @@ export type OfferRow = {
 export const QUALITY_SUGGESTIONS = ["Оригинал", "Аналог (OEM)", "Аналог", "Б/у", "TVH", "SRP"];
 
 function supplierDisplayName(
-  supplier: { name: string | null; city: string | null },
+  supplier: { name: string | null; city: string | null; country: string | null },
   role: string | null,
 ) {
   const privileged = ["OWNER", "ADMIN", "SUPPLIER", "ACCOUNTANT"].includes(role ?? "");
   if (privileged) return supplier.name ?? "—";
-  return supplier.city ?? "—";
+  return supplier.city ?? supplier.country ?? "—";
 }
 
 export const SALE_KINDS: { kind: SaleKind; label: string; hint?: string }[] = [
@@ -159,7 +160,7 @@ function OffersTable({
                       )}
                     </td>
                   )}
-                  <td className="py-2 pr-3">{supplierDisplayName({ name: o.supplierName, city: o.supplierCity }, role)}</td>
+                  <td className="py-2 pr-3">{supplierDisplayName({ name: o.supplierName, city: o.supplierCity, country: o.supplierCountry }, role)}</td>
                   <td className="whitespace-nowrap py-2 pr-3 font-medium">{o.noOffer ? "Нет предложения" : formatPrice(o.price)}</td>
                   <td className="whitespace-nowrap py-2 pr-3">{formatDays(o.deliveryDays)}</td>
                   <td className="py-2 pr-3">{o.quality ?? "—"}</td>
@@ -190,7 +191,7 @@ export function ProductPricesPanel({
 }: {
   value: PricesState;
   onChange: (next: PricesState) => void;
-  suppliers: { id: string; name: string; city: string | null; inn: string | null }[];
+  suppliers: { id: string; name: string; city: string | null; country: string | null; inn: string | null }[];
   /** Supplier offers of an existing card; empty for a new product. */
   offers?: OfferRow[];
 }) {
@@ -276,7 +277,7 @@ export function ProductPricesPanel({
               onChange={(supplierId) => onChange({ ...value, supplierId })}
               options={suppliers.map((s) => ({
                 value: s.id,
-                label: supplierDisplayName({ name: s.name, city: s.city }, role),
+                label: supplierDisplayName({ name: s.name, city: s.city, country: s.country }, role),
                 hint: s.inn ? `ИНН ${s.inn}` : undefined,
               }))}
               emptyLabel="— не выбран —"

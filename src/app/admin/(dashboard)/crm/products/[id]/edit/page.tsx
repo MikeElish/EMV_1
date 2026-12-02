@@ -16,7 +16,7 @@ export default async function EditProductPage({
       where: { id },
       include: {
         pricing: true,
-        offers: { include: { supplier: { select: { name: true, city: true } } }, orderBy: { price: "asc" } },
+        offers: { include: { supplier: { select: { name: true, city: true, country: true } } }, orderBy: { price: "asc" } },
       },
     }),
     prisma.category.findMany({ orderBy: { name: "asc" } }),
@@ -64,6 +64,7 @@ export default async function EditProductPage({
           id: o.id,
           supplierName: o.supplier?.name ?? null,
           supplierCity: o.supplier?.city ?? null,
+          supplierCountry: o.supplier?.country ?? null,
           price: o.price,
           deliveryDays: o.deliveryDays,
           quality: o.quality,

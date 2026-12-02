@@ -109,7 +109,7 @@ export async function getManualOrderFormData(mode: ManualOrderFormMode = "crm") 
       currency: true,
       deliveryDays: true,
       selected: true,
-      supplier: { select: { name: true, city: true } },
+      supplier: { select: { name: true, city: true, country: true } },
     },
     orderBy: [{ selected: "desc" }, { priceUpdatedAt: "desc" }],
   });
