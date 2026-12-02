@@ -34,7 +34,7 @@ export function ShopHeader() {
     <header
       className={
         isHome
-          ? "absolute inset-x-0 top-0 z-10 border-b border-white/15 bg-transparent"
+          ? "absolute inset-x-0 top-0 z-40 border-b border-white/15 bg-transparent"
           : "relative border-b border-foreground/10 bg-background"
       }
     >
