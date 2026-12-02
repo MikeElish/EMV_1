@@ -13,7 +13,8 @@ import { sessionPriceTier } from "@/lib/customer-pricing";
 import { tierPrice } from "@/lib/pricing";
 import { applyOrderSurcharges, quoteSurcharges } from "@/lib/order-surcharge";
 import { createOrderTask } from "@/lib/task-automation";
-import { createDeliveryExtraCost, deliveryFeeForMethod, distributeDeliveryFee } from "@/lib/delivery-fee";
+import { createDeliveryExtraCost, deliveryFeeForMethod } from "@/lib/delivery-fee";
+import { distributeByValue } from "@/lib/delivery-fee-distribution";
 
 export type CheckoutResult =
   | { ok: true; orderNumber: string }
@@ -92,7 +93,7 @@ export async function createOrder(
   let deliveryFee = 0;
   if (!deliveryPaidByRecipient && (deliveryMethod === "ADDRESS" || deliveryMethod === "TERMINAL")) {
     deliveryFee = deliveryFeeForMethod(deliveryMethod);
-    const feeDistribution = distributeDeliveryFee(
+    const feeDistribution = distributeByValue(
       orderItemsData.map((l) => ({ id: l.productId, quantity: l.quantity, priceSnapshot: l.priceSnapshot, status: "CHECKING" })),
       deliveryFee
     );

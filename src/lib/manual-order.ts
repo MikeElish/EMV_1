@@ -7,7 +7,8 @@ import { aggregateOrderStatus, initialLineStatuses, orderMissingFromSuppliers } 
 import { deliveryMethodFromNote } from "@/lib/delivery";
 import { applyOrderSurcharges } from "@/lib/order-surcharge";
 import { createOrderTask } from "@/lib/task-automation";
-import { createDeliveryExtraCost, deliveryFeeForMethod, distributeDeliveryFee } from "@/lib/delivery-fee";
+import { createDeliveryExtraCost, deliveryFeeForMethod } from "@/lib/delivery-fee";
+import { distributeByValue } from "@/lib/delivery-fee-distribution";
 import {
   manualOrderSchema,
   ownCompanyManualOrderSchema,
@@ -110,7 +111,7 @@ export async function createManualOrderRecord(input: ManualOrderRecordInput, cre
   let deliveryFee = 0;
   if (!deliveryPaidByRecipient && (deliveryMethod === "ADDRESS" || deliveryMethod === "TERMINAL")) {
     deliveryFee = deliveryFeeForMethod(deliveryMethod);
-    const feeDistribution = distributeDeliveryFee(
+    const feeDistribution = distributeByValue(
       items.map((i) => ({ id: i.productId, quantity: i.quantity, priceSnapshot: i.price, status: "CHECKING" })),
       deliveryFee
     );

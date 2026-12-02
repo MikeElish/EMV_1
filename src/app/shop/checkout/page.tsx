@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { cartKey, useCart } from "@/components/shop/CartProvider";
 import { createOrder, quoteCheckout } from "@/actions/shop/checkout";
+import { distributeByValue } from "@/lib/delivery-fee-distribution";
 import { checkoutTermsText } from "@/lib/supply-terms";
 import { getMyProfile } from "@/actions/shop/settings";
 import { checkCustomerEmailExists, registerOrLoginCustomer } from "@/actions/shop/auth";
@@ -105,16 +106,12 @@ export default function CheckoutPage() {
       : 0;
   const deliveryShare = useMemo(() => {
     if (deliveryFee <= 0 || items.length === 0) return [];
-    const totalQuantity = items.reduce((sum, i) => sum + i.quantity, 0);
-    if (totalQuantity === 0) return [];
-    const perUnit = Math.floor(deliveryFee / totalQuantity);
-    const remainder = deliveryFee - perUnit * totalQuantity;
-    let idx = 0;
-    return items.map(() => {
-      const share = perUnit + (idx < remainder ? 1 : 0);
-      idx++;
-      return share;
-    });
+    const distributed = distributeByValue(
+      items.map((i) => ({ id: cartKey(i), quantity: i.quantity, priceSnapshot: i.price })),
+      deliveryFee
+    );
+    const byId = new Map(distributed.map((d) => [d.itemId, d.priceSnapshot]));
+    return items.map((item) => (byId.get(cartKey(item)) ?? item.price) - item.price);
   }, [items, deliveryFee]);
   const orderTotal = totalAmount + surchargeTotal + deliveryFee;
   // «в т.ч.»: the VAT inside the prices, not on top of them.
