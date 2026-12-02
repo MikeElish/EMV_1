@@ -53,10 +53,25 @@ export default function SplashPage() {
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-black">
+      <picture>
+        <source
+          srcSet="/videos/posters/splash-intro-poster-640.webp 640w, /videos/posters/splash-intro-poster-1280.webp 1280w, /videos/posters/splash-intro-poster-1920.webp 1920w"
+          sizes="100vw"
+          type="image/webp"
+        />
+        <img
+          src="/videos/splash-intro-poster.jpg"
+          alt=""
+          className="absolute inset-0 z-0 h-full w-full object-cover"
+          fetchPriority="high"
+          decoding="async"
+          sizes="100vw"
+          srcSet="/videos/splash-intro-poster.jpg 1920w"
+        />
+      </picture>
       <video
         className="absolute inset-0 z-0 h-full w-full object-cover"
         src="/videos/splash-intro.mp4"
-        poster="/videos/splash-intro-poster.jpg"
         autoPlay
         muted
         loop

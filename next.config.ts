@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Link",
-            value: "</videos/splash-intro-poster.jpg>; rel=preload; as=image",
+            value: "</videos/posters/splash-intro-poster-1920.webp>; rel=preload; as=image",
           },
         ],
       },

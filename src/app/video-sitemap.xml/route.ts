@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const video = {
     loc: `${SITE_URL}/shop`,
-    thumbnail: `${SITE_URL}/videos/splash-intro-poster.jpg`,
+    thumbnail: `${SITE_URL}/videos/posters/splash-intro-poster-1920.webp`,
     title: "EMV — запчасти для спецтехники",
     description:
       "Каталог запчастей для погрузчиков, экскаваторов, складской, дорожной и сельскохозяйственной техники. Доставка по России.",

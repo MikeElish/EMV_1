@@ -114,7 +114,10 @@ export default async function ShopHomePage() {
     name: "EMV — запчасти для спецтехники",
     description:
       "Каталог запчастей для погрузчиков, экскаваторов, складской, дорожной и сельскохозяйственной техники. Доставка по России.",
-    thumbnailUrl: absoluteUrl("/videos/splash-intro-poster.jpg"),
+    thumbnailUrl: [
+      absoluteUrl("/videos/posters/splash-intro-poster-1920.webp"),
+      absoluteUrl("/videos/splash-intro-poster.jpg"),
+    ],
     contentUrl: absoluteUrl("/videos/shop-hero-reel.mp4"),
     embedUrl: absoluteUrl("/shop"),
     uploadDate: "2026-11-18",
@@ -166,9 +169,24 @@ export default async function ShopHomePage() {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(popularBrandsLd).replace(/</g, "\\u003c") }}
         />
         <section className="relative overflow-hidden">
+          <picture>
+            <source
+              srcSet="/videos/posters/splash-intro-poster-640.webp 640w, /videos/posters/splash-intro-poster-1280.webp 1280w, /videos/posters/splash-intro-poster-1920.webp 1920w"
+              sizes="100vw"
+              type="image/webp"
+            />
+            <img
+              src="/videos/splash-intro-poster.jpg"
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover"
+              fetchPriority="high"
+              decoding="async"
+              sizes="100vw"
+              srcSet="/videos/splash-intro-poster.jpg 1920w"
+            />
+          </picture>
           <video
             className="absolute inset-0 h-full w-full object-cover"
-            poster="/videos/splash-intro-poster.jpg"
             autoPlay
             muted
             loop
