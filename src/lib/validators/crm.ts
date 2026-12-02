@@ -44,6 +44,39 @@ export const userSchema = z.object({
 });
 export type UserInput = z.infer<typeof userSchema>;
 
+export const EMPLOYMENT_TYPES = ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERN", "OTHER"] as const;
+export const EMPLOYMENT_TYPE_LABELS: Record<(typeof EMPLOYMENT_TYPES)[number], string> = {
+  FULL_TIME: "Основное место работы",
+  PART_TIME: "Совместительство",
+  CONTRACT: "Договор подряда",
+  INTERN: "Стажировка",
+  OTHER: "Другое",
+};
+
+function optionalDate() {
+  return z
+    .union([z.string().trim().date("Некорректная дата"), z.literal("")])
+    .optional()
+    .transform((v) => (v ? new Date(v) : undefined));
+}
+
+export const employeeSchema = z.object({
+  employeeNumber: z.string().trim().max(50).optional(),
+  lastName: z.string().trim().optional(),
+  firstName: z.string().trim().optional(),
+  patronymic: z.string().trim().optional(),
+  birthDate: optionalDate(),
+  position: z.string().trim().max(100).optional(),
+  employmentType: z.enum(EMPLOYMENT_TYPES).default("FULL_TIME"),
+  contractNumber: z.string().trim().max(100).optional(),
+  startDate: optionalDate(),
+  endDate: optionalDate(),
+  email: z.union([z.string().trim().email("Некорректный email"), z.literal("")]).optional(),
+  phone: z.string().trim().optional(),
+  role: z.enum(ASSIGNABLE_ROLES).default("MANAGER"),
+});
+export type EmployeeInput = z.infer<typeof employeeSchema>;
+
 export const COMPANY_PAYMENT_TYPES = ["PREPAYMENT", "DEFERRED"] as const;
 export const COMPANY_PAYMENT_TYPE_LABELS: Record<(typeof COMPANY_PAYMENT_TYPES)[number], string> = {
   PREPAYMENT: "Предоплата",

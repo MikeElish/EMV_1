@@ -1,72 +1,18 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { sendUserInvitation } from "@/lib/user-invitations";
 import { getOwnCompanyId } from "@/lib/own-company";
+import { generateLogin, generatePasswordHash } from "@/lib/users";
 import { accessDenied, getMyAccess } from "@/lib/access-server";
 import { parseAccessMap, resolveAccess, sameAccess } from "@/lib/access";
 import { userSchema, type UserInput } from "@/lib/validators/crm";
 import { Prisma, type Role } from "@prisma/client";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
-
-const LOGIN_PREFIX: Partial<Record<Role, string>> = {
-  ADMIN: "adm",
-  MANAGER: "m",
-  SENIOR_MANAGER: "m",
-  CHIEF_MANAGER: "m",
-  SUPPLIER: "s",
-  MECHANIC: "meh",
-  DISPATCHER: "d",
-  DRIVER: "v",
-  ACCOUNTANT: "buh",
-};
-
-// Owner and Customer log in with their email; every other role gets a
-// role-prefixed sequential code (all three manager tiers share one "m..."
-// sequence, per the confirmed numbering scheme). If the role has no prefix,
-// the part of the email before @ is used as the login.
-async function generateLogin(role: Role, email: string | undefined): Promise<string> {
-  if (role === "CUSTOMER") {
-    if (!email) throw new Error("Для роли «Покупатель» обязателен email — он используется как логин");
-    return email;
-  }
-
-  const prefix = LOGIN_PREFIX[role];
-  if (!prefix) {
-    if (!email) throw new Error("Не удалось определить логин для этой роли");
-    const local = email.split("@")[0];
-    if (!local) throw new Error("Не удалось определить логин для этой роли");
-    const base = local.toLowerCase().replace(/[^a-z0-9._-]/g, "");
-    if (!base) throw new Error("Не удалось определить логин для этой роли");
-    // Ensure uniqueness by appending a counter if needed.
-    let candidate = base;
-    let counter = 1;
-    while (await prisma.user.findUnique({ where: { login: candidate }, select: { id: true } })) {
-      candidate = `${base}${counter}`;
-      counter++;
-    }
-    return candidate;
-  }
-
-  const existing = await prisma.user.findMany({
-    where: { login: { startsWith: prefix } },
-    select: { login: true },
-  });
-
-  let max = 0;
-  for (const u of existing) {
-    const suffix = u.login.slice(prefix.length);
-    if (/^\d+$/.test(suffix)) {
-      max = Math.max(max, parseInt(suffix, 10));
-    }
-  }
-  return `${prefix}${max + 1}`;
-}
 
 /** Employees always belong to EMV; customers to whatever company was chosen. */
 async function companyFor(role: Role, companyId: string | undefined) {
@@ -98,7 +44,7 @@ export async function createUser(input: UserInput): Promise<ActionResult> {
   try {
     const companyId = await companyFor(data.role, data.companyId);
     const login = await generateLogin(data.role, email);
-    const passwordHash = await bcrypt.hash(randomBytes(32).toString("base64url"), 12);
+    const passwordHash = await generatePasswordHash();
 
     createdUser = await prisma.user.create({
       data: {
@@ -117,6 +63,18 @@ export async function createUser(input: UserInput): Promise<ActionResult> {
       },
       select: { id: true, login: true },
     });
+
+    if (data.role !== "CUSTOMER") {
+      await prisma.employee.create({
+        data: {
+          userId: createdUser.id,
+          lastName: data.lastName || null,
+          firstName: data.firstName || null,
+          patronymic: data.patronymic || null,
+          position: data.position || null,
+        },
+      });
+    }
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
@@ -147,6 +105,7 @@ export async function createUser(input: UserInput): Promise<ActionResult> {
   }
 
   revalidatePath("/admin/crm/users");
+  revalidatePath("/admin/employees");
   redirect("/admin/crm/users");
 }
 
@@ -191,6 +150,7 @@ export async function resendUserInvitation(userId: string): Promise<ActionResult
   }
 
   revalidatePath("/admin/crm/users");
+  revalidatePath("/admin/employees");
   return { ok: true };
 }
 
@@ -215,27 +175,47 @@ export async function updateUser(id: string, input: UserInput): Promise<ActionRe
   try {
     const companyId = await companyFor(data.role, data.companyId);
 
-    await prisma.user.update({
-      where: { id },
-      data: {
-        lastName: data.lastName || null,
-        firstName: data.firstName || null,
-        patronymic: data.patronymic || null,
-        email: data.email || null,
-        phone: data.phone || null,
-        role: data.role,
-        companyId,
-        salaryPercent: data.role === "CUSTOMER" ? null : (data.salaryPercent ?? null),
-        salary: data.role === "CUSTOMER" ? null : (data.salary ?? null),
-        position: data.role === "CUSTOMER" ? null : data.position || null,
-        ...(data.password ? { passwordHash: await bcrypt.hash(data.password, 12) } : {}),
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id },
+        data: {
+          lastName: data.lastName || null,
+          firstName: data.firstName || null,
+          patronymic: data.patronymic || null,
+          email: data.email || null,
+          phone: data.phone || null,
+          role: data.role,
+          companyId,
+          salaryPercent: data.role === "CUSTOMER" ? null : (data.salaryPercent ?? null),
+          salary: data.role === "CUSTOMER" ? null : (data.salary ?? null),
+          position: data.role === "CUSTOMER" ? null : data.position || null,
+          ...(data.password ? { passwordHash: await bcrypt.hash(data.password, 12) } : {}),
+        },
+      });
+
+      if (data.role === "CUSTOMER") {
+        await tx.employee.deleteMany({ where: { userId: id } });
+      } else {
+        const employeeData = {
+          lastName: data.lastName || null,
+          firstName: data.firstName || null,
+          patronymic: data.patronymic || null,
+          position: data.position || null,
+        };
+        const existingEmployee = await tx.employee.findUnique({ where: { userId: id } });
+        if (existingEmployee) {
+          await tx.employee.update({ where: { userId: id }, data: employeeData });
+        } else {
+          await tx.employee.create({ data: { userId: id, ...employeeData } });
+        }
+      }
     });
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
 
   revalidatePath("/admin/crm/users");
+  revalidatePath("/admin/employees");
   return { ok: true };
 }
 
@@ -251,6 +231,7 @@ export async function deleteUser(id: string): Promise<ActionResult> {
 
   await prisma.user.delete({ where: { id } });
   revalidatePath("/admin/crm/users");
+  revalidatePath("/admin/employees");
   return { ok: true };
 }
 

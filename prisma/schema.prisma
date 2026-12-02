@@ -608,6 +608,7 @@ model User {
   tasksCreated          Task[]             @relation("TaskCreator")
   tasksAssigned         Task[]             @relation("TaskAssignee")
   company               Company?          @relation("CompanyUsers", fields: [companyId], references: [id])
+  employee              Employee?
   invitation            UserInvitation?
 
   @@index([role])
@@ -624,6 +625,34 @@ model UserInvitation {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([expiresAt])
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERN
+  OTHER
+}
+
+model Employee {
+  id             String        @id @default(cuid())
+  employeeNumber String?       @unique
+  userId         String        @unique
+  lastName       String?
+  firstName      String?
+  patronymic     String?
+  birthDate      DateTime?
+  position       String?
+  employmentType EmploymentType @default(FULL_TIME)
+  contractNumber String?
+  startDate      DateTime?
+  endDate        DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model MailSettings {
