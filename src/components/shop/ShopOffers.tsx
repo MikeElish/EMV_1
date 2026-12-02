@@ -72,18 +72,25 @@ export function OffersDropdown({ product, offers: shopOffers }: { product: ShopC
           </tr>
         </thead>
         <tbody>
-          {offers.map((o) => (
-            <tr key={o.id} className="border-t border-foreground/10">
-              <td className="py-1.5 pr-3">{o.quality ?? "—"}</td>
-              <td className="whitespace-nowrap py-1.5 pr-3 text-right font-medium">{formatRub(o.price)}</td>
-              <td className="whitespace-nowrap py-1.5 pr-3">{offerDays(o)}</td>
-              <td className="py-1.5 text-right">
-                <div className="flex justify-end">
-                  <RowOrderButton product={product} offer={o} />
-                </div>
-              </td>
-            </tr>
-          ))}
+          {offers.map((o) => {
+            const highlight = product.stock <= 0 && product.partnerStock > 0 && offers.length > 1 && o.inStock;
+            return (
+              <tr
+                key={o.id}
+                className={`border-t border-foreground/10 ${highlight ? "ring-1 ring-inset ring-green-500" : ""}`}
+                title={highlight ? "В наличии у партнёра" : undefined}
+              >
+                <td className="py-1.5 pr-3">{o.quality ?? "—"}</td>
+                <td className="whitespace-nowrap py-1.5 pr-3 text-right font-medium">{formatRub(o.price)}</td>
+                <td className="whitespace-nowrap py-1.5 pr-3">{offerDays(o)}</td>
+                <td className="py-1.5 text-right">
+                  <div className="flex justify-end">
+                    <RowOrderButton product={product} offer={o} />
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

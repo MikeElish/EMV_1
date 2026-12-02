@@ -230,6 +230,7 @@ export async function getShopOffers(productIds: string[], tier: PriceTier | null
         deliveryDays: true,
         quality: true,
         selected: true,
+        inStock: true,
         supplierId: true,
         supplier: { select: { country: true, city: true } },
       },
@@ -263,6 +264,7 @@ export async function getShopOffers(productIds: string[], tier: PriceTier | null
           price: o.selected ? sitePrice : applyMarkup(o.price, markup),
           deliveryDays: o.deliveryDays === null ? null : o.deliveryDays + logisticsDays,
           main: o.selected,
+          inStock: o.inStock,
         };
       })
       .filter((o) => o.price > 0)
