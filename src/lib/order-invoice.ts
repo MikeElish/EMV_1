@@ -9,6 +9,7 @@ import { applyOrderSurcharges } from "@/lib/order-surcharge";
 import { termsText } from "@/lib/supply-terms";
 import { expandLineBonus, orderLineTotal } from "@/lib/order-pricing";
 import { DELIVERY_SERVICE_ID } from "@/lib/order-status";
+import { logisticsDaysFromSettings } from "@/lib/logistics-days";
 
 // «Счет на оплату» of an order: written to 1С (its number), printed from the
 // shop's template into a PDF and put into the order's «Счета». A new one for
@@ -51,10 +52,10 @@ export async function issueOrderInvoice(orderId: string, number?: string): Promi
         where: { cancelled: false },
         orderBy: { id: "asc" },
         include: {
-          product: { select: { id: true, sku: true, name: true, stock: true, offers: { where: { selected: true }, select: { deliveryDays: true, quality: true } } } },
-          offer: { select: { deliveryDays: true, quality: true } },
+          product: { select: { id: true, sku: true, name: true, stock: true, offers: { where: { selected: true }, select: { deliveryDays: true, quality: true, supplier: { select: { country: true, city: true } } } } } },
+          offer: { select: { deliveryDays: true, quality: true, supplier: { select: { country: true, city: true } } } },
           supplierOrderLines: {
-            select: { deliveryDays: true, purchase: { select: { sentAt: true } } },
+            select: { deliveryDays: true, supplier: { select: { country: true, city: true } }, purchase: { select: { sentAt: true } } },
             orderBy: { createdAt: "desc" },
             take: 1,
           },
@@ -73,19 +74,30 @@ export async function issueOrderInvoice(orderId: string, number?: string): Promi
   if (!company) throw new Error(`Покупатель «${order.customerName}» не найден среди компаний — счёт выставляется компании`);
   if (order.items.some((i) => i.priceSnapshot <= 0)) throw new Error("В заказе есть позиции без цены (По запросу) — сначала укажите цены");
 
-  // Срок: in stock -- 2 days; otherwise the supplier's term + handling + delivery days.
+  // Срок: in stock -- handling + delivery to client; otherwise supplier term +
+  // logistics from supplier to our warehouse + delivery to client.
   const needed = new Map<string, number>();
   for (const i of order.items) needed.set(i.productId, (needed.get(i.productId) ?? 0) + i.quantity);
-  let days: number | null = IN_STOCK_DAYS;
+  let days: number | null = null;
   const qualities = new Set<string>();
+  const logisticsSettings = await prisma.logisticsSetting.findMany({ select: { country: true, city: true, days: true } });
   for (const i of order.items) {
     const offer = i.offer ?? i.product.offers[0] ?? null;
     if (offer?.quality) qualities.add(offer.quality);
-    if (i.product.stock >= (needed.get(i.productId) ?? 0)) continue;
-    const supplierDays = offer?.deliveryDays ?? i.supplierOrderLines[0]?.deliveryDays ?? null;
-    const transportDays = i.deliveryMethod === "ADDRESS" || i.deliveryMethod === "TERMINAL" ? i.deliveryDays || 0 : 0;
-    if (supplierDays == null) days = null;
-    else if (days !== null) days = Math.max(days, supplierDays + IN_STOCK_DAYS + transportDays);
+    const inStock = i.product.stock >= (needed.get(i.productId) ?? 0);
+    const clientTransportDays = i.deliveryMethod === "ADDRESS" || i.deliveryMethod === "TERMINAL" ? i.deliveryDays || 0 : 0;
+    let itemDays: number | null;
+    if (inStock) {
+      itemDays = IN_STOCK_DAYS + clientTransportDays;
+    } else {
+      const supplierDays = offer?.deliveryDays ?? i.supplierOrderLines[0]?.deliveryDays ?? null;
+      const supplier = offer?.supplier ?? i.supplierOrderLines[0]?.supplier ?? null;
+      const supplierLogisticsDays = logisticsDaysFromSettings(logisticsSettings, supplier?.country, supplier?.city);
+      if (supplierDays == null) itemDays = null;
+      else itemDays = supplierDays + supplierLogisticsDays + clientTransportDays;
+    }
+    if (itemDays == null) days = null;
+    else if (days !== null) days = Math.max(days, itemDays);
   }
 
   const contractNumber = company.hasContract && company.contract ? company.contract.replace(/^№\s*/, "").trim() : null;
