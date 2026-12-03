@@ -54,7 +54,7 @@ async function syncPartnerStockOffer(
     {
       supplierId,
       price,
-      deliveryDays: 0,
+      deliveryDays: null,
       quality: existing?.quality ?? "Партнёрская сеть",
       currency: "RUB",
       quotedPrice: price,

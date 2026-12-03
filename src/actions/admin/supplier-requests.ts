@@ -9,6 +9,7 @@ import { newSupplierQuoteToken, supplierQuoteTokenHash } from "@/lib/supplier-qu
 import { newSupplierInvoiceToken, supplierInvoiceTokenHash } from "@/lib/supplier-invoice-portal";
 import { MAX_MONEY_MINOR, parseSupplierCurrency, type SupplierCurrency } from "@/lib/supplier-currency";
 import { buildSupplierRequestExcel, isForeignSupplier } from "@/lib/supplier-request-excel";
+import { logisticsDaysFromSettings } from "@/lib/logistics";
 
 export type SupplierRequestData = {
   orders: {
@@ -295,8 +296,9 @@ export async function submitSupplierRequests(input: SendInput): Promise<Supplier
           where: { id: { in: purchaseIds }, status: "TO_ORDER", purchaseId: null },
           include: {
             product: { select: { name: true, sku: true, brand: true } },
-            supplier: { select: { id: true, name: true, contactEmail: true, contactName: true, country: true } },
+            supplier: { select: { id: true, name: true, contactEmail: true, contactName: true, country: true, city: true } },
             orderItem: { select: { id: true, orderId: true, order: { select: { orderNumber: true, managerId: true } } } },
+            offer: { select: { inStock: true } },
           },
         })
       : [],
@@ -436,6 +438,8 @@ export async function submitSupplierRequests(input: SendInput): Promise<Supplier
     }
   }
 
+  const logisticsSettings = await prisma.logisticsSetting.findMany();
+
   for (const lines of purchaseGroups.values()) {
     const first = lines[0];
     const supplier = first.supplier!;
@@ -513,10 +517,16 @@ export async function submitSupplierRequests(input: SendInput): Promise<Supplier
       continue;
     }
     for (const line of lines) {
-      if (line.orderItem && line.deliveryDays != null) {
+      if (!line.orderItem) continue;
+      const days =
+        line.deliveryDays ??
+        (line.offer?.inStock
+          ? logisticsDaysFromSettings(logisticsSettings, line.supplier?.country ?? null, line.supplier?.city ?? null)
+          : null);
+      if (days != null) {
         await prisma.orderItem.update({
           where: { id: line.orderItem.id },
-          data: { deliveryDate: new Date(now.getTime() + line.deliveryDays * 24 * 60 * 60 * 1000) },
+          data: { deliveryDate: new Date(now.getTime() + days * 24 * 60 * 60 * 1000) },
         });
       }
     }

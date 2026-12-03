@@ -123,7 +123,7 @@ export async function submitSupplierProposal(token: string, entries: QuoteEntry[
           logisticsMarkupPercent,
           inStock: entry.inStock,
           stockQuantity: entry.stockQty,
-          deliveryDays: entry.days === null ? logisticsDays : entry.days + logisticsDays,
+          deliveryDays: entry.days === null ? null : entry.days + logisticsDays,
           quality: entry.quality.trim() || null,
           warehouse: entry.warehouse.trim() || null,
         },
