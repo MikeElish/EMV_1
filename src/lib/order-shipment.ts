@@ -22,7 +22,7 @@ export type ShipmentResult = {
 export async function shipOrderLines(
   orderId: string,
   quantities: Record<string, number>,
-  options: { createSupplierLinesForRemainder?: boolean } = {}
+  options: { createSupplierLinesForRemainder?: boolean; skipStockFor?: Set<string> } = {}
 ): Promise<ShipmentResult> {
   const items = await prisma.orderItem.findMany({
     where: { orderId, status: "READY_TO_SHIP" },
@@ -68,7 +68,7 @@ export async function shipOrderLines(
       const item = items.find((i) => i.id === itemId)!;
       return { itemId, status: (item.paid ? "DONE" : "SHIPPED_AWAITING_PAYMENT") as OrderStatus };
     }),
-    { notify: true }
+    { notify: true, skipStockFor: options.skipStockFor }
   );
 
   const remainderItemIds: string[] = [];
@@ -96,7 +96,13 @@ export async function shipOrderLines(
         });
         remainderItemIds.push(newItem.id);
 
-        if (options.createSupplierLinesForRemainder && nextStatus === "AWAITING_SUPPLY" && supplierOrderLines.length === 0 && offer?.supplierId) {
+        if (
+          options.createSupplierLinesForRemainder &&
+          nextStatus === "AWAITING_SUPPLY" &&
+          supplierOrderLines.length === 0 &&
+          offer?.supplierId &&
+          !options.skipStockFor?.has(base.productId)
+        ) {
           const purchase = await tx.supplierPurchase.create({
             data: { supplierId: offer.supplierId, orderId: base.orderId },
           });

@@ -257,7 +257,7 @@ export type LineStatusChange = { itemId: string; status: OrderStatus };
 export async function setLineStatuses(
   orderId: string,
   changes: LineStatusChange[],
-  { notify }: { notify: boolean }
+  { notify, skipStockFor }: { notify: boolean; skipStockFor?: Set<string> }
 ): Promise<{ changed: string[] } | null> {
   const wanted = new Map(changes.map((c) => [c.itemId, c.status]));
 
@@ -284,7 +284,7 @@ export async function setLineStatuses(
 
       let stockWrittenOff = item.stockWrittenOff;
       const isShipped = SHIPPED_STATUSES.includes(next);
-      if (isShipped !== stockWrittenOff) {
+      if (isShipped !== stockWrittenOff && !skipStockFor?.has(item.productId)) {
         await tx.product.update({
           where: { id: item.productId },
           data: { stock: isShipped ? { decrement: item.quantity } : { increment: item.quantity } },

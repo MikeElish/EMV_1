@@ -12,6 +12,8 @@ import {
   usedOneCRealizationRefs,
 } from "@/lib/onec-realization";
 import { shipOrderLines } from "@/lib/order-shipment";
+import { setLineStatuses } from "@/lib/order-status";
+import { syncStockFromOneC } from "@/lib/onec-stock";
 import { uploadOrderDocumentFile } from "@/lib/order-document-storage";
 import { renderUpdPdf } from "@/lib/upd-pdf";
 import { dateText, noteAddress } from "@/lib/order-invoice";
@@ -121,10 +123,11 @@ export async function processOrderRealization(formData: FormData): Promise<Reali
     });
     if (!items.length) return { ok: false, error: "В заказе нет позиций «Готов к отгрузке»" };
 
-    // Build product -> oneC ref mapping for the shipped items.
+    // Build product -> oneC ref mapping and detect which products are managed in 1С.
     const productIds = items.map((i) => i.productId);
     const links = await prisma.oneCProductLink.findMany({ where: { productId: { in: productIds } } });
     const refByProduct = new Map(links.map((l) => [l.productId, l.ref]));
+    const oneCProductIds = new Set(links.map((l) => l.productId));
 
     // Validate that the realization matches the shipment.
     const shipTotal = items.reduce((sum, i) => sum + i.priceSnapshot * (quantities[i.id] ?? i.quantity), 0);
@@ -146,8 +149,13 @@ export async function processOrderRealization(formData: FormData): Promise<Reali
       }
     }
 
-    // Perform the shipment (split lines, write off stock, update statuses).
-    const { shippedItemIds } = await shipOrderLines(orderId, quantities, { createSupplierLinesForRemainder: true });
+    // Perform the shipment. For products linked to 1С we skip the site-side
+    // stock write-off because 1С has already posted the realization; we sync
+    // the actual balances from 1С afterwards.
+    const { shippedItemIds, remainderItemIds } = await shipOrderLines(orderId, quantities, {
+      createSupplierLinesForRemainder: true,
+      skipStockFor: oneCProductIds,
+    });
 
     // Link shipped items to the 1С realization.
     await prisma.orderItem.updateMany({ where: { id: { in: shippedItemIds } }, data: { saleRef: realization.ref } });
@@ -166,6 +174,44 @@ export async function processOrderRealization(formData: FormData): Promise<Reali
       where: { id: orderId },
       data: { handover: "Выдан", handoverAt: realization.date, handoverNote: `Реализация 1С № ${realization.number}` },
     });
+
+    // Pull actual stock from 1С and fix statuses of 1С-managed remainders.
+    if (oneCProductIds.size) {
+      try {
+        await syncStockFromOneC();
+        const remainders = await prisma.orderItem.findMany({
+          where: { id: { in: remainderItemIds }, status: "AWAITING_SUPPLY" },
+          include: { product: { select: { id: true, stock: true } }, offer: { select: { supplierId: true, price: true, quotedPrice: true, currency: true, exchangeRate: true } } },
+        });
+        const readyIds = remainders.filter((r) => r.product.stock >= r.quantity).map((r) => r.id);
+        if (readyIds.length) {
+          await setLineStatuses(orderId, readyIds.map((id) => ({ itemId: id, status: "READY_TO_SHIP" })), { notify: true });
+        }
+        for (const r of remainders) {
+          if (r.product.stock >= r.quantity) continue;
+          if (!r.offer?.supplierId) continue;
+          const purchase = await prisma.supplierPurchase.create({
+            data: { supplierId: r.offer.supplierId, orderId },
+          });
+          await prisma.supplierOrderLine.create({
+            data: {
+              productId: r.productId,
+              supplierId: r.offer.supplierId,
+              offerId: r.offerId,
+              price: r.offer.price,
+              quotedPrice: r.offer.quotedPrice ?? r.offer.price,
+              currency: r.offer.currency ?? "RUB",
+              exchangeRate: r.offer.exchangeRate ?? 1,
+              quantity: r.quantity,
+              orderItemId: r.id,
+              purchaseId: purchase.id,
+            },
+          });
+        }
+      } catch (error) {
+        console.error("[realization] post-sync failed", error);
+      }
+    }
 
     revalidate();
     return { ok: true, message: `Отгружено позиций: ${shippedItemIds.length}. Реализация 1С № ${realization.number} привязана.` };
