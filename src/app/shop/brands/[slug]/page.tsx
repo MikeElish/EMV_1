@@ -12,19 +12,15 @@ import { absoluteUrl, positions, SHOP_CITY_IN, SHOP_NAME } from "@/lib/site";
 
 // One query for the page and its <head>.
 const getBrand = cache(async (slug: string) => {
-  const names = await brandNamesForSlug(slug);
-  if (names.length === 0) return null;
+  const brand = await prisma.brand.findUnique({ where: { slug } });
+  if (!brand || !brand.isActive) return null;
   const products = await prisma.product.findMany({
-    where: { isActive: true, brand: { in: names }, category: { isActive: true } },
+    where: { isActive: true, brand: brand.name, category: { isActive: true } },
     include: { category: true },
     orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
   });
   if (products.length === 0) return null;
-  // The spelling most products use names the page.
-  const counts = new Map<string, number>();
-  for (const p of products) counts.set(p.brand!, (counts.get(p.brand!) ?? 0) + 1);
-  const name = [...counts].sort((a, b) => b[1] - a[1])[0][0];
-  return { name, products };
+  return { ...brand, products };
 });
 
 /** «Фильтры» → «фильтры» in a sentence; «ДВС» stays as it is. */
@@ -39,9 +35,13 @@ export async function generateMetadata({ params }: PageProps<"/shop/brands/[slug
   const brand = await getBrand(slug);
   if (!brand) return {};
   const categories = [...new Set(brand.products.map((p) => lowerFirst(p.category.name)))].slice(0, 5).join(", ");
+  const title = brand.metaTitle?.trim() || `Запчасти ${brand.name} — купить ${SHOP_CITY_IN}`;
+  const description =
+    brand.metaDescription?.trim() ||
+    `Запчасти для техники ${brand.name}: ${positions(brand.products.length)} — ${categories}. Подбор по артикулу, прямые поставки, цены на сайте ${SHOP_NAME}.`;
   return {
-    title: `Запчасти ${brand.name} — купить ${SHOP_CITY_IN}`,
-    description: `Запчасти для техники ${brand.name}: ${positions(brand.products.length)} — ${categories}. Подбор по артикулу, прямые поставки, цены на сайте ${SHOP_NAME}.`,
+    title,
+    description,
     alternates: { canonical: `/shop/brands/${slug}` },
   };
 }
@@ -104,11 +104,15 @@ export default async function BrandPage({ params }: PageProps<"/shop/brands/[slu
             Бренды
           </ShopLink>
         </nav>
-        <h1 className="mt-4 text-3xl font-bold">Запчасти {brand.name}</h1>
-        <p className="mt-3 max-w-2xl text-foreground/70">
-          {positions(products.length)} для техники {brand.name}. Если нужной детали нет в списке — найдите её по артикулу
-          в поиске или напишите нам, подберём и привезём под заказ.
-        </p>
+        <h1 className="mt-4 text-3xl font-bold">{brand.h1?.trim() || `Запчасти ${brand.name}`}</h1>
+        {brand.description?.trim() ? (
+          <p className="mt-3 max-w-2xl text-foreground/70">{brand.description.trim()}</p>
+        ) : (
+          <p className="mt-3 max-w-2xl text-foreground/70">
+            {positions(products.length)} для техники {brand.name}. Если нужной детали нет в списке — найдите её по артикулу
+            в поиске или напишите нам, подберём и привезём под заказ.
+          </p>
+        )}
 
         <div className="mt-6 flex flex-wrap gap-2 text-sm">
           {[...categories.values()].map((c) => (

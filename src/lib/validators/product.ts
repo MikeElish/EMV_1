@@ -4,6 +4,9 @@ export const productSchema = z.object({
   sku: z.string().trim().min(1, "Укажите артикул").max(64),
   name: z.string().trim().min(2, "Минимум 2 символа").max(200),
   description: z.string().trim().max(2000).optional(),
+  metaTitle: z.string().trim().max(200).optional(),
+  metaDescription: z.string().trim().max(500).optional(),
+  h1: z.string().trim().max(200).optional(),
   // Wholesale price -- the one shown on the site.
   price: z.number().int().min(0, "Цена не может быть отрицательной"),
   purchasePrice: z.number().int().min(0, "Цена не может быть отрицательной"),

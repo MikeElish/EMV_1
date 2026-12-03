@@ -20,17 +20,19 @@ const getProduct = cache((slug: string) => prisma.product.findUnique({ where: { 
 export async function generateMetadata({ params }: PageProps<"/shop/product/[slug]">): Promise<Metadata> {
   const product = await getProduct((await params).slug);
   if (!product || !product.isActive) return {};
-  const heading = productHeading(product);
+  const heading = product.h1?.trim() || productHeading(product);
+  const pageTitle = product.metaTitle?.trim() || `${heading} — купить ${SHOP_CITY_IN}`;
   const stock = product.stock > 0 ? "в наличии" : "под заказ";
-  const description = [
+  const autoDescription = [
     `${heading}: ${product.price > 0 ? `цена ${rubText(product.price)}` : "цена по запросу"}, ${stock}. Купить ${SHOP_CITY_IN} в ${SHOP_NAME}.`,
     product.description,
   ]
     .filter(Boolean)
     .join(" ")
     .slice(0, 300);
+  const description = product.metaDescription?.trim() || autoDescription;
   return {
-    title: `${heading} — купить ${SHOP_CITY_IN}`,
+    title: pageTitle,
     description,
     alternates: { canonical: `/shop/product/${product.slug}` },
     openGraph: { title: heading, description, url: `/shop/product/${product.slug}`, images: product.images.slice(0, 1) },
@@ -132,7 +134,7 @@ export default async function ProductPage({ params }: PageProps<"/shop/product/[
                 {attributes?.machineType ? ` · ${attributes.machineType}` : ""}
               </span>
             )}
-            <h1 className="mt-1 text-2xl font-bold">{product.name}</h1>
+            <h1 className="mt-1 text-2xl font-bold">{product.h1?.trim() || product.name}</h1>
             <p className="mt-1 text-sm text-foreground/40">Артикул: {product.sku}</p>
 
             <p className="mt-6 text-3xl font-semibold">

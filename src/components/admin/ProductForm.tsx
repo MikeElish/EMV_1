@@ -18,9 +18,9 @@ import {
 
 type Category = { id: string; name: string };
 type Supplier = { id: string; name: string; city: string | null; country: string | null; inn: string | null };
-type Tab = "main" | "prices";
+type Tab = "main" | "prices" | "seo";
 
-const TAB_LABELS: Record<Tab, string> = { main: "Основное", prices: "Цены" };
+const TAB_LABELS: Record<Tab, string> = { main: "Основное", prices: "Цены", seo: "SEO" };
 
 function splitList(value: string): string[] {
   return value
@@ -103,6 +103,9 @@ export function ProductForm({
       sku: String(formData.get("sku") ?? ""),
       name: String(formData.get("name") ?? ""),
       description: String(formData.get("description") ?? "") || undefined,
+      metaTitle: String(formData.get("metaTitle") ?? "") || undefined,
+      metaDescription: String(formData.get("metaDescription") ?? "") || undefined,
+      h1: String(formData.get("h1") ?? "") || undefined,
       price: sale.wholesale,
       purchasePrice,
       retailPrice: sale.retail,
@@ -168,6 +171,48 @@ export function ProductForm({
           suppliers={suppliers}
           offers={offers}
         />
+      </div>
+
+      <div data-tab="seo" className={tab === "seo" ? "mt-4 space-y-4" : "hidden"}>
+        <div>
+          <label htmlFor="metaTitle" className="text-sm text-foreground/60">
+            Meta title
+          </label>
+          <input
+            id="metaTitle"
+            name="metaTitle"
+            defaultValue={initial?.metaTitle}
+            placeholder="Если пусто — используется название товара"
+            className="mt-1 w-full rounded-md border border-foreground/20 bg-transparent px-3 py-2 outline-none focus:border-foreground/50"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="metaDescription" className="text-sm text-foreground/60">
+            Meta description
+          </label>
+          <textarea
+            id="metaDescription"
+            name="metaDescription"
+            rows={3}
+            defaultValue={initial?.metaDescription}
+            placeholder="Если пусто — используется авто-описание"
+            className="mt-1 w-full rounded-md border border-foreground/20 bg-transparent px-3 py-2 outline-none focus:border-foreground/50"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="h1" className="text-sm text-foreground/60">
+            Заголовок H1
+          </label>
+          <input
+            id="h1"
+            name="h1"
+            defaultValue={initial?.h1}
+            placeholder="Если пусто — используется название товара"
+            className="mt-1 w-full rounded-md border border-foreground/20 bg-transparent px-3 py-2 outline-none focus:border-foreground/50"
+          />
+        </div>
       </div>
 
       <div data-tab="main" className={tab === "main" ? "mt-4 space-y-4" : "hidden"}>
