@@ -26,10 +26,18 @@ import { useRememberedState } from "@/components/admin/AdminPlaces";
 import { SheetExportButton } from "@/components/admin/SheetExportButton";
 import { OrderManagerSelect, type Employee } from "@/components/admin/OrderManagerSelect";
 import { formatOrderLineUnitPrice, orderLineTotal, orderLineUnitPrice } from "@/lib/order-pricing";
+import { logisticsDaysFromSettings } from "@/lib/logistics-days";
 
 type OrderLine = OrderItem & {
   product: { name: string; sku: string; stock: number; pricing: { purchasePrice: number } | null } | null;
-  supplierOrderLines: { price: number; quantity: number; deliveryDays: number | null; purchase: { sentAt: Date | null } | null }[];
+  supplierOrderLines: {
+    price: number;
+    quantity: number;
+    deliveryDays: number | null;
+    purchase: { sentAt: Date | null } | null;
+    offer: { inStock: boolean } | null;
+    supplier: { country: string | null; city: string | null } | null;
+  }[];
 };
 
 export type OrderRow = Order & {
@@ -130,11 +138,21 @@ const PAYMENT_ORDER: PaymentState[] = ["unpaid", "deferred", "paid"];
 const formatDay = (d: Date) =>
   new Date(d).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" });
 
-function supplierDeliveryDate(line: OrderLine): Date | null {
+function supplierDeliveryDate(line: OrderLine, settings: { country: string; city: string; days: number }[]): Date | null {
   const sol = line.supplierOrderLines[0];
-  if (!sol || sol.deliveryDays == null) return line.deliveryDate ?? null;
-  const base = sol.purchase?.sentAt ?? new Date();
-  return new Date(base.getTime() + sol.deliveryDays * 24 * 60 * 60 * 1000);
+  if (!sol) return line.deliveryDate ?? null;
+  if (sol.deliveryDays != null) {
+    const base = sol.purchase?.sentAt ?? new Date();
+    return new Date(base.getTime() + sol.deliveryDays * 24 * 60 * 60 * 1000);
+  }
+  if (sol.offer?.inStock && sol.supplier) {
+    const days = logisticsDaysFromSettings(settings, sol.supplier.country, sol.supplier.city);
+    if (days > 0) {
+      const base = sol.purchase?.sentAt ?? new Date();
+      return new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
+    }
+  }
+  return line.deliveryDate ?? null;
 }
 
 function linePurchaseCost(line: OrderLine): number {
@@ -175,7 +193,12 @@ type OrderGroup = {
 };
 
 /** One order summed up: different values are listed with « / », dates as a range. */
-function groupOf(order: OrderRow, customer: string, extra: number): OrderGroup {
+function groupOf(
+  order: OrderRow,
+  customer: string,
+  extra: number,
+  logisticsSettings: { country: string; city: string; days: number }[]
+): OrderGroup {
   const active = order.items.filter((i) => i.status !== "CANCELLED");
   const lines = active.length ? active : order.items;
   const statuses = STATUS_ORDER.filter((st) => order.items.some((i) => i.status === st));
@@ -183,7 +206,7 @@ function groupOf(order: OrderRow, customer: string, extra: number): OrderGroup {
   const payments = PAYMENT_ORDER.filter((st) => lines.some((i) => paymentStateOf(i) === st));
   const clientDates = lines
     .map((i) => {
-      const supplierDate = supplierDeliveryDate(i);
+      const supplierDate = supplierDeliveryDate(i, logisticsSettings);
       if (!supplierDate) return null;
       const d = new Date(supplierDate);
       if (i.deliveryMethod === "ADDRESS" || i.deliveryMethod === "TERMINAL") {
@@ -227,6 +250,7 @@ export function OrdersTable({
   employees = [],
   manualInputEnabled = false,
   canEditPayment = false,
+  logisticsSettings = [],
 }: {
   orders: OrderRow[];
   initialOrderNumber?: string;
@@ -236,6 +260,7 @@ export function OrdersTable({
   canDelete?: boolean;
   manualInputEnabled?: boolean;
   canEditPayment?: boolean;
+  logisticsSettings?: { country: string; city: string; days: number }[];
 }) {
   const router = useRouter();
   const [filters, setFilters] = useRememberedState<Filters>(
@@ -350,7 +375,7 @@ export function OrdersTable({
       if (filters.status && item.status !== filters.status) return false;
       if (filters.delivery && item.deliveryMethod !== filters.delivery) return false;
       if (filters.deliveryDate) {
-        const supplierDate = supplierDeliveryDate(item);
+        const supplierDate = supplierDeliveryDate(item, logisticsSettings);
         if (!supplierDate) return false;
         const clientDate = new Date(supplierDate);
         if (item.deliveryMethod === "ADDRESS" || item.deliveryMethod === "TERMINAL") {
@@ -372,7 +397,7 @@ export function OrdersTable({
     for (const row of filtered) {
       if (seen.has(row.order.id)) continue;
       seen.add(row.order.id);
-      const group = groupOf(row.order, row.customer, row.extra);
+      const group = groupOf(row.order, row.customer, row.extra, logisticsSettings);
       if (filters.quantity && !String(group.quantity).includes(filters.quantity.trim())) continue;
       result.push(group);
     }
@@ -741,7 +766,7 @@ export function OrdersTable({
                         </td>
                         <td className="py-2 pr-4">
                           <DeliveryDateInput
-                            supplierDate={supplierDeliveryDate(item)}
+                            supplierDate={supplierDeliveryDate(item, logisticsSettings)}
                             deliveryDays={item.deliveryDays}
                             needsDelivery={item.deliveryMethod === "ADDRESS" || item.deliveryMethod === "TERMINAL"}
                           />

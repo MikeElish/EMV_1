@@ -153,6 +153,12 @@ export async function updateLineQuantity(itemId: string, quantity: number): Prom
       });
     }
     await tx.orderItem.update({ where: { id: itemId }, data: { quantity } });
+    const pendingSupplierLines = await tx.supplierOrderLine.findMany({
+      where: { orderItemId: itemId, purchaseId: null, receiptId: null },
+    });
+    for (const sol of pendingSupplierLines) {
+      await tx.supplierOrderLine.update({ where: { id: sol.id }, data: { quantity } });
+    }
     await refreshOrder(tx, item.orderId);
   });
   await applyOrderSurcharges(item.orderId);

@@ -9,18 +9,26 @@ export default async function CrmOrdersPage({
   const query = await searchParams;
   const orderNumber = typeof query.orderNumber === "string" ? query.orderNumber : undefined;
 
-  const orders = await prisma.order.findMany({
-    include: {
-      items: {
-        include: {
-          product: { select: { name: true, sku: true, stock: true, pricing: { select: { purchasePrice: true } } } },
-          supplierOrderLines: {
-            select: { price: true, quantity: true, deliveryDays: true, purchase: { select: { sentAt: true } } },
-            orderBy: { createdAt: "desc" },
+  const [orders, logisticsSettings] = await Promise.all([
+    prisma.order.findMany({
+      include: {
+        items: {
+          include: {
+            product: { select: { name: true, sku: true, stock: true, pricing: { select: { purchasePrice: true } } } },
+            supplierOrderLines: {
+              select: {
+                price: true,
+                quantity: true,
+                deliveryDays: true,
+                purchase: { select: { sentAt: true } },
+                offer: { select: { inStock: true } },
+                supplier: { select: { country: true, city: true } },
+              },
+              orderBy: { createdAt: "desc" },
+            },
           },
+          orderBy: { id: "asc" },
         },
-        orderBy: { id: "asc" },
-      },
       extraCosts: {
         select: { id: true, number: true, date: true, amount: true, kind: true, service: { select: { name: true } } },
         where: { status: { not: "Отменено" } },
@@ -38,7 +46,9 @@ export default async function CrmOrdersPage({
       buyerCompany: { select: { name: true, contract: true, priceType: true, individualMarkup: true } },
     },
     orderBy: { createdAt: "desc" },
-  });
+  }),
+    prisma.logisticsSetting.findMany(),
+  ]);
 
   const [me, siteSettings] = await Promise.all([
     getMyAccess(),
@@ -65,6 +75,7 @@ export default async function CrmOrdersPage({
         employees={employees}
         manualInputEnabled={me?.role === "OWNER" && siteSettings?.manualInputEnabled === true}
         canEditPayment={canEditPayment}
+        logisticsSettings={logisticsSettings}
       />
     </CrmPage>
   );

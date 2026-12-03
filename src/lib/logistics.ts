@@ -7,6 +7,8 @@ export type LogisticsSettingsInput = {
   days: number;
 };
 
+export { logisticsDaysFromSettings } from "@/lib/logistics-days";
+
 export async function getLogisticsSettings() {
   return prisma.logisticsSetting.findMany({ orderBy: [{ country: "asc" }, { city: "asc" }] });
 }
@@ -15,18 +17,6 @@ export async function getLogisticsDays(country: string | null | undefined, city:
   if (!country || !city) return 0;
   const setting = await prisma.logisticsSetting.findUnique({ where: { country_city: { country, city } } });
   return setting?.days ?? 0;
-}
-
-export function logisticsDaysFromSettings(
-  settings: { country: string; city: string; days: number }[],
-  country: string | null | undefined,
-  city: string | null | undefined
-): number {
-  if (!country) return 0;
-  const exact = settings.find((s) => s.country === country && s.city === city);
-  if (exact) return exact.days;
-  const wildcard = settings.find((s) => s.country === country && s.city === "*");
-  return wildcard?.days ?? 0;
 }
 
 export async function getOrderLogisticsDays(orderId: string): Promise<number> {

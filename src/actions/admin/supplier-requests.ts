@@ -9,7 +9,7 @@ import { newSupplierQuoteToken, supplierQuoteTokenHash } from "@/lib/supplier-qu
 import { newSupplierInvoiceToken, supplierInvoiceTokenHash } from "@/lib/supplier-invoice-portal";
 import { MAX_MONEY_MINOR, parseSupplierCurrency, type SupplierCurrency } from "@/lib/supplier-currency";
 import { buildSupplierRequestExcel, isForeignSupplier } from "@/lib/supplier-request-excel";
-import { logisticsDaysFromSettings } from "@/lib/logistics";
+import { logisticsDaysFromSettings } from "@/lib/logistics-days";
 
 export type SupplierRequestData = {
   orders: {

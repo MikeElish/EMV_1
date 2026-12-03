@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getMarkups } from "@/lib/price-settings";
 import { applyMarkup, markupOf, tierPrice, type Markups, type PriceTier } from "@/lib/pricing";
-import { logisticsDaysFromSettings } from "@/lib/logistics";
+import { logisticsDaysFromSettings } from "@/lib/logistics-days";
 
 /** Supplier-specific default quality when none is supplied by the import or portal. */
 const DEFAULT_QUALITY_BY_SUPPLIER: Record<string, string> = {
