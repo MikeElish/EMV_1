@@ -262,7 +262,7 @@ export async function getShopOffers(productIds: string[], tier: PriceTier | null
           id: o.id,
           quality: o.quality,
           price: o.selected ? sitePrice : applyMarkup(o.price, markup),
-          deliveryDays: o.deliveryDays === null ? null : o.deliveryDays + logisticsDays,
+          deliveryDays: o.deliveryDays === null ? (o.inStock ? logisticsDays : null) : o.deliveryDays + logisticsDays,
           main: o.selected,
           inStock: o.inStock,
         };
