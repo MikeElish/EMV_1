@@ -629,6 +629,7 @@ export function OrdersTable({
                           managerName={employees.find((e) => e.id === g.order.managerId)?.name ?? "не назначен"}
                           onLogistics={() => setLogisticsSource(buildOrderLogisticsSource(g.order))}
                           onEdit={g.order.status === "IN_PROGRESS" || manual ? () => setEditingOrderId(g.order.id) : undefined}
+                          onDone={() => router.refresh()}
                           canDelete={canDelete && manualInputEnabled}
                         />
                       </td>
@@ -801,6 +802,7 @@ export function OrdersTable({
                               managerName={employees.find((e) => e.id === order.managerId)?.name ?? "не назначен"}
                               onLogistics={() => setLogisticsSource(buildOrderLogisticsSource(order))}
                               onEdit={order.status === "IN_PROGRESS" || manual ? () => setEditingOrderId(order.id) : undefined}
+                              onDone={() => router.refresh()}
                               canDelete={canDelete && manualInputEnabled}
                             />
                           </td>
