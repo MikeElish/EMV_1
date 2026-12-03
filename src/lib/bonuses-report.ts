@@ -15,6 +15,12 @@ export type BonusReportOrder = {
   paymentStatus: string;
 };
 
+export type BonusPaymentRequest = {
+  number: number;
+  amount: number;
+  status: string;
+};
+
 export type BonusReportRow = {
   key: string;
   companyId: string;
@@ -30,8 +36,7 @@ export type BonusReportRow = {
   issuePercent: number;
   issueAmount: number;
   issued: number;
-  requestNumber: number | null;
-  requestStatus: string | null;
+  requests: BonusPaymentRequest[];
   unknownCostLines: number;
   orders: BonusReportOrder[];
 };
@@ -93,7 +98,7 @@ export async function bonusesReport(from: string, to: string): Promise<BonusRepo
     }),
     prisma.bonusSettlement.findMany({
       where: { periodFrom: start, periodTo: end },
-      include: { paymentRequest: { select: { number: true, amount: true, status: true } } },
+      include: { paymentRequests: { select: { number: true, amount: true, status: true } } },
     }),
   ]);
 
@@ -126,9 +131,10 @@ export async function bonusesReport(from: string, to: string): Promise<BonusRepo
         bonusOverride: settlement?.bonusOverride ?? null,
         issuePercent: 0,
         issueAmount: 0,
-        issued: settlement?.paymentRequest?.status === "Оплачено" ? settlement.paymentRequest.amount : 0,
-        requestNumber: settlement?.paymentRequest?.number ?? null,
-        requestStatus: settlement?.paymentRequest?.status ?? null,
+        issued: (settlement?.paymentRequests ?? [])
+          .filter((r) => r.status === "Оплачено")
+          .reduce((sum, r) => sum + r.amount, 0),
+        requests: settlement?.paymentRequests ?? [],
         unknownCostLines: 0,
         orders: [],
       };

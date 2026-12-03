@@ -1182,7 +1182,7 @@ model PaymentRequest {
   bonusCompanyId    String?
   bonusPeriodFrom   DateTime?
   bonusPeriodTo     DateTime?
-  bonusSettlementId String?                @unique
+  bonusSettlementId String?
   bankTransaction   BankTransaction?       @relation(fields: [bankTransactionId], references: [id])
   bonusCompany      Company?               @relation("PaymentRequest_bonusCompanyIdToCompany", fields: [bonusCompanyId], references: [id])
   bonusSettlement   BonusSettlement?       @relation(fields: [bonusSettlementId], references: [id])
@@ -1193,7 +1193,6 @@ model PaymentRequest {
   purchase          SupplierPurchase?      @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
   files             PaymentRequestFile[]
 
-  @@unique([managerId, bonusCompanyId, bonusPeriodFrom, bonusPeriodTo])
   @@index([status])
   @@index([companyId])
 }
@@ -1266,7 +1265,7 @@ model BonusSettlement {
   updatedAt      DateTime        @updatedAt
   company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   manager        User            @relation(fields: [managerId], references: [id], onDelete: Cascade)
-  paymentRequest PaymentRequest?
+  paymentRequests PaymentRequest[]
 
   @@unique([managerId, companyId, periodFrom, periodTo])
   @@index([companyId, periodFrom, periodTo])

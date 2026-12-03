@@ -36,9 +36,9 @@ export async function saveBonusOverride(
   const where = { managerId_companyId_periodFrom_periodTo: { managerId, companyId, periodFrom, periodTo } };
   const existing = await prisma.bonusSettlement.findUnique({
     where,
-    select: { id: true, paymentRequest: { select: { id: true } } },
+    select: { id: true, paymentRequests: { select: { id: true }, take: 1 } },
   });
-  if (existing?.paymentRequest) return { ok: false, error: "Бонус уже включён в заявку на оплату; сначала отмените её" };
+  if (existing?.paymentRequests.length) return { ok: false, error: "Бонус уже включён в заявку на оплату; сначала отмените её" };
   if (amount === null && !existing) return { ok: true };
 
   await prisma.bonusSettlement.upsert({
@@ -67,11 +67,6 @@ export async function saveIssueAmount(
 
   const { periodFrom, periodTo } = bonusPeriodDates(from, to);
   const where = { managerId_companyId_periodFrom_periodTo: { managerId, companyId, periodFrom, periodTo } };
-  const existing = await prisma.bonusSettlement.findUnique({
-    where,
-    select: { id: true, paymentRequest: { select: { id: true } } },
-  });
-  if (existing?.paymentRequest) return { ok: false, error: "Бонус уже включён в заявку на оплату; сначала отмените её" };
 
   if (amount !== null) {
     const row = (await bonusesReport(from, to)).find(
@@ -81,6 +76,7 @@ export async function saveIssueAmount(
     if (amount > row.bonus) return { ok: false, error: "Сумма к выдаче не может превышать бонус" };
   }
 
+  const existing = await prisma.bonusSettlement.findUnique({ where, select: { id: true } });
   if (amount === null && !existing) return { ok: true };
 
   await prisma.bonusSettlement.upsert({
@@ -96,20 +92,27 @@ export async function createBonusPaymentRequest(
   companyId: string,
   managerId: string,
   from: string,
-  to: string
+  to: string,
+  amount: number
 ): Promise<BonusActionResult> {
   const denied = await accessDenied("finance.bonuses");
   if (denied) return denied;
   if (!validPeriod(from, to)) return { ok: false, error: "Некорректный период" };
   if (!companyId || !managerId) return { ok: false, error: "Для выплаты назначьте менеджера компании" };
+  if (!Number.isInteger(amount) || amount <= 0 || amount > 1_000_000_000_000) {
+    return { ok: false, error: "Сумма заявки должна быть положительной суммой в копейках" };
+  }
 
   const row = (await bonusesReport(from, to)).find(
     (item) => item.companyId === companyId && item.managerId === managerId
   );
   if (!row) return { ok: false, error: "За этот период нет поставленных заказов компании" };
-  if (row.requestNumber) return { ok: true, number: row.requestNumber };
   if (row.bonus <= 0) return { ok: false, error: "Сумма бонуса должна быть больше нуля" };
-  if (row.issueAmount <= 0) return { ok: false, error: "Сумма к выдаче должна быть больше нуля" };
+
+  const totalRequested = row.requests.reduce((sum, r) => sum + r.amount, 0);
+  if (amount > row.bonus - totalRequested) {
+    return { ok: false, error: "Сумма заявки превышает оставшийся бонус" };
+  }
 
   const { periodFrom, periodTo } = bonusPeriodDates(from, to);
   const settlement = await prisma.bonusSettlement.upsert({
@@ -117,10 +120,9 @@ export async function createBonusPaymentRequest(
     create: { managerId, companyId, periodFrom, periodTo },
     update: {},
   });
-  const request = await prisma.paymentRequest.upsert({
-    where: { bonusSettlementId: settlement.id },
-    create: {
-      amount: row.issueAmount,
+  const request = await prisma.paymentRequest.create({
+    data: {
+      amount,
       purpose: `Выплата бонуса менеджеру ${row.manager} · ${row.company} · ${from} — ${to}`,
       purposeCategory: "BONUSES",
       fund: "SALARY",
@@ -130,7 +132,6 @@ export async function createBonusPaymentRequest(
       bonusPeriodTo: periodTo,
       bonusSettlementId: settlement.id,
     },
-    update: {},
     select: { number: true },
   });
   revalidatePath("/admin/finance/bonuses");

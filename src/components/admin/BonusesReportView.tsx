@@ -42,7 +42,7 @@ function IssueAmountCell({
   const [percentStr, setPercentStr] = useState(formatPercent(row.issuePercent));
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const locked = !editable || !row.managerId || row.requestNumber !== null;
+  const locked = !editable || !row.managerId;
 
   useEffect(() => {
     setAmountStr(formatRubles(row.issueAmount));
@@ -140,35 +140,108 @@ function IssueAmountCell({
 
 function BonusRequestAction({ row, period }: { row: BonusReportRow; period: Period }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  if (row.requestNumber !== null) {
-    const label = row.requestStatus === "Оплачено" ? "Выплачено" : row.requestStatus === "Отменено" ? "Заявка отменена" : "Заявка";
-    return (
-      <Link href="/admin/finance/payment-requests" onClick={(event) => event.stopPropagation()} className="whitespace-nowrap text-blue-600 hover:underline dark:text-blue-400">
-        {label} № {row.requestNumber}
-      </Link>
-    );
-  }
+  const totalRequested = row.requests.reduce((sum, r) => sum + r.amount, 0);
+  const remaining = Math.max(0, row.bonus - totalRequested);
+  const defaultAmount = Math.min(row.issueAmount || remaining, remaining);
+  const [amountStr, setAmountStr] = useState(formatRubles(defaultAmount));
+
+  useEffect(() => {
+    setAmountStr(formatRubles(defaultAmount));
+  }, [defaultAmount]);
+
   if (!row.managerId) return <span className="text-xs text-foreground/40">Не назначен менеджер</span>;
+
+  function submit() {
+    const rub = parseRubles(amountStr);
+    if (!Number.isFinite(rub) || rub <= 0) return setError("Укажите положительную сумму");
+    const kopecks = rublesToKopecksRoundedUp(rub);
+    setError(null);
+    startTransition(async () => {
+      const result = await createBonusPaymentRequest(row.companyId, row.managerId!, period.from, period.to, kopecks);
+      if (!result.ok) setError(result.error);
+      else {
+        setOpen(false);
+        router.refresh();
+      }
+    });
+  }
+
   return (
-    <div onClick={(event) => event.stopPropagation()}>
-      <button
-        type="button"
-        disabled={pending || row.issueAmount <= 0}
-        onClick={() =>
-          startTransition(async () => {
-            const result = await createBonusPaymentRequest(row.companyId, row.managerId!, period.from, period.to);
-            if (!result.ok) setError(result.error);
-            else router.refresh();
-          })
-        }
-        className="whitespace-nowrap rounded-md border border-foreground/20 px-2 py-1 text-xs hover:bg-foreground/5 disabled:opacity-40"
-      >
-        {pending ? "Формируем…" : "Заявка на оплату"}
-      </button>
-      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
-    </div>
+    <>
+      <div onClick={(event) => event.stopPropagation()}>
+        <button
+          type="button"
+          disabled={pending || remaining <= 0}
+          onClick={() => setOpen(true)}
+          className="whitespace-nowrap rounded-md border border-foreground/20 px-2 py-1 text-xs hover:bg-foreground/5 disabled:opacity-40"
+        >
+          Заявка на оплату
+        </button>
+      </div>
+      {open && (
+        <Modal onClose={() => setOpen(false)} maxWidthClassName="max-w-md" title={`Заявка на выплату бонуса · ${row.company}`}>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="text-foreground/50">Бонус за период</div>
+              <div className="text-right">{formatAdminPrice(row.bonus)}</div>
+              <div className="text-foreground/50">Уже в заявках</div>
+              <div className="text-right">{formatAdminPrice(totalRequested)}</div>
+              <div className="text-foreground/50">Остаток к выдаче</div>
+              <div className="text-right font-medium">{formatAdminPrice(remaining)}</div>
+            </div>
+            {row.requests.length > 0 && (
+              <div>
+                <div className="mb-1 text-xs text-foreground/50">Созданные заявки</div>
+                <div className="max-h-32 overflow-y-auto rounded border border-foreground/10">
+                  {row.requests.map((r) => (
+                    <div key={r.number} className="flex items-center justify-between border-b border-foreground/10 px-3 py-1.5 text-sm last:border-0">
+                      <Link href="/admin/finance/payment-requests" className="text-blue-600 hover:underline dark:text-blue-400">
+                        № {r.number}
+                      </Link>
+                      <span className="text-foreground/70">{formatAdminPrice(r.amount)} · {r.status}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div>
+              <label className="mb-1 block text-xs text-foreground/50">Сумма заявки</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={amountStr}
+                onChange={(event) => setAmountStr(event.target.value)}
+                onKeyDown={(event) => event.key === "Enter" && submit()}
+                disabled={pending}
+                className="w-full rounded border border-foreground/20 bg-transparent px-3 py-2 text-right"
+              />
+            </div>
+            {error && <p className="text-sm text-red-600">{error}</p>}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                disabled={pending}
+                className="rounded-md border border-foreground/20 px-3 py-1.5 text-sm hover:bg-foreground/5 disabled:opacity-40"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={submit}
+                disabled={pending || remaining <= 0}
+                className="rounded-md bg-foreground px-3 py-1.5 text-sm text-background hover:bg-foreground/90 disabled:opacity-40"
+              >
+                {pending ? "Создаём…" : "Создать заявку"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 
