@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "identifier": "urn:air:emv.one:website",
+      "displayName": "EMV",
+      "type": "application/ai-catalog+json",
+      "url": "https://emv.one",
+      "description": "EMV — группа компаний: запчасти для спецтехники и такси в Санкт-Петербурге.",
+      "representativeQueries": [
+        "купить запчасти для погрузчика в Санкт-Петербурге",
+        "заказать такси EMV",
+        "каталог запчастей EMV"
+      ]
+    }
+  ]
+}

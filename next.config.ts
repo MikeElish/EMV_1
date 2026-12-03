@@ -24,6 +24,10 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: [
           { key: "Link", value: "<https://mc.yandex.ru>; rel=preconnect" },
+          { key: "Strict-Transport-Security", value: "max-age=86400; includeSubDomains" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
         ],
       },
     ];

@@ -46,12 +46,49 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     },
   };
 
+  const websiteLd = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "EMV",
+    url: SITE_URL,
+    potentialAction: {
+      "@type": "SearchAction",
+      target: `${SITE_URL}/shop/search?q={search_term_string}`,
+      "query-input": "required name=search_term_string",
+    },
+  };
+
+  const localBusinessLd = {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    name: "EMV",
+    image: `${SITE_URL}/logo.svg`,
+    url: SITE_URL,
+    telephone: companyInfo.phoneHref,
+    email: companyInfo.email,
+    address: {
+      "@type": "PostalAddress",
+      postalCode: "196105",
+      addressLocality: "Санкт-Петербург",
+      streetAddress: "ул. Кузнецовская, д. 52, к12, 2 этаж, каб. 1-Н №24",
+      addressCountry: "RU",
+    },
+  };
+
   return (
     <html lang="ru" className={`${inter.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationLd).replace(/</g, "\\u003c") }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteLd).replace(/</g, "\\u003c") }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessLd).replace(/</g, "\\u003c") }}
         />
         <Script id="yandex-metrika" strategy="afterInteractive">
           {`(function(m,e,t,r,i,k,a){
