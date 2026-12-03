@@ -141,18 +141,15 @@ const formatDay = (d: Date) =>
 function supplierDeliveryDate(line: OrderLine, settings: { country: string; city: string; days: number }[]): Date | null {
   const sol = line.supplierOrderLines[0];
   if (!sol) return line.deliveryDate ?? null;
-  if (sol.deliveryDays != null) {
-    const base = sol.purchase?.sentAt ?? new Date();
-    return new Date(base.getTime() + sol.deliveryDays * 24 * 60 * 60 * 1000);
-  }
-  if (sol.offer?.inStock && sol.supplier) {
-    const days = logisticsDaysFromSettings(settings, sol.supplier.country, sol.supplier.city);
-    if (days > 0) {
-      const base = sol.purchase?.sentAt ?? new Date();
-      return new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
-    }
-  }
-  return line.deliveryDate ?? null;
+  // Supplier lead time: explicit deliveryDays, or 0 when the offer is in stock.
+  let supplierDays: number | null = null;
+  if (sol.deliveryDays != null) supplierDays = sol.deliveryDays;
+  else if (sol.offer?.inStock) supplierDays = 0;
+  if (supplierDays == null) return line.deliveryDate ?? null;
+  // Add logistics from the supplier to our warehouse.
+  const supplierLogisticsDays = logisticsDaysFromSettings(settings, sol.supplier?.country, sol.supplier?.city);
+  const base = sol.purchase?.sentAt ?? new Date();
+  return new Date(base.getTime() + (supplierDays + supplierLogisticsDays) * 24 * 60 * 60 * 1000);
 }
 
 function linePurchaseCost(line: OrderLine): number {

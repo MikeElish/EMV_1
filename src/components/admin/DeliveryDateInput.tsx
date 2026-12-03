@@ -14,8 +14,8 @@ function addDays(date: Date | string | null, days: number): string {
 
 /**
  * Read-only delivery dates for an order line.
- * - До склада: supplier promise (from the supplier order line).
- * - До клиента: supplier promise + delivery days when ADDRESS/TERMINAL,
+ * - До склада: supplier lead time + logistics from supplier to our warehouse.
+ * - До клиента: До склада + delivery days when ADDRESS/TERMINAL,
  *   otherwise the same as До склада.
  */
 export function DeliveryDateInput({
