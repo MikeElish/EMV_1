@@ -2,6 +2,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { oneCGet } from "@/lib/onec";
+import { rebalanceReadyToShip } from "@/lib/order-stock-reservation";
 
 // «Наличие» of products linked to 1С comes from 1С:Бухгалтерия: the balance
 // of the goods accounts by item, summed over a product's 1С cards. Products
@@ -52,11 +53,13 @@ export async function syncStockFromOneC(): Promise<StockSyncResult> {
   });
 
   const result: StockSyncResult = { linked: products.length, inStock: 0, changed: 0, restocked: 0 };
+  const decreasedIds: string[] = [];
   for (const p of products) {
     // Whole pieces: litres and metres of a 1С balance round down.
     const stock = Math.max(0, Math.floor(p.oneCLinks.reduce((sum, l) => sum + (balances.get(l.ref) ?? 0), 0) + 1e-9));
     if (stock > 0) result.inStock++;
     if (stock === p.stock) continue;
+    if (stock < p.stock) decreasedIds.push(p.id);
     const restocked = stock > p.stock;
     await prisma.product.update({
       where: { id: p.id },
@@ -65,6 +68,10 @@ export async function syncStockFromOneC(): Promise<StockSyncResult> {
     });
     result.changed++;
     if (restocked) result.restocked++;
+  }
+
+  if (decreasedIds.length) {
+    await rebalanceReadyToShip(decreasedIds).catch((e) => console.error("[1c-stock] rebalance failed", e));
   }
 
   const summary = `Связано с 1С: ${result.linked}, в наличии: ${result.inStock}, изменено: ${result.changed} (поступило: ${result.restocked})`;

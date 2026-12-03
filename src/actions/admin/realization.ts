@@ -13,6 +13,7 @@ import {
 } from "@/lib/onec-realization";
 import { shipOrderLines } from "@/lib/order-shipment";
 import { setLineStatuses } from "@/lib/order-status";
+import { rebalanceReadyToShip } from "@/lib/order-stock-reservation";
 import { syncStockFromOneC } from "@/lib/onec-stock";
 import { uploadOrderDocumentFile } from "@/lib/order-document-storage";
 import { renderUpdPdf } from "@/lib/upd-pdf";
@@ -175,21 +176,24 @@ export async function processOrderRealization(formData: FormData): Promise<Reali
       data: { handover: "Выдан", handoverAt: realization.date, handoverNote: `Реализация 1С № ${realization.number}` },
     });
 
-    // Pull actual stock from 1С and fix statuses of 1С-managed remainders.
+    // Pull actual stock from 1С, then rebalance reservations across all
+    // orders for the affected products and create supplier lines for any
+    // current-order remainders that are still awaiting supply.
     if (oneCProductIds.size) {
       try {
         await syncStockFromOneC();
+        await rebalanceReadyToShip([...oneCProductIds]);
+
         const remainders = await prisma.orderItem.findMany({
           where: { id: { in: remainderItemIds }, status: "AWAITING_SUPPLY" },
-          include: { product: { select: { id: true, stock: true } }, offer: { select: { supplierId: true, price: true, quotedPrice: true, currency: true, exchangeRate: true } } },
+          include: { offer: { select: { supplierId: true, price: true, quotedPrice: true, currency: true, exchangeRate: true } } },
         });
-        const readyIds = remainders.filter((r) => r.product.stock >= r.quantity).map((r) => r.id);
-        if (readyIds.length) {
-          await setLineStatuses(orderId, readyIds.map((id) => ({ itemId: id, status: "READY_TO_SHIP" })), { notify: true });
-        }
         for (const r of remainders) {
-          if (r.product.stock >= r.quantity) continue;
-          if (!r.offer?.supplierId) continue;
+          const existing = await prisma.supplierOrderLine.findFirst({
+            where: { orderItemId: r.id, status: { not: "DELIVERED" } },
+            select: { id: true },
+          });
+          if (existing || !r.offer?.supplierId) continue;
           const purchase = await prisma.supplierPurchase.create({
             data: { supplierId: r.offer.supplierId, orderId },
           });

@@ -2,6 +2,7 @@ import "server-only";
 import type { OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { refreshOrder, setLineStatuses } from "@/lib/order-status";
+import { rebalanceReadyToShip } from "@/lib/order-stock-reservation";
 
 // Shared order-line shipment logic: splits a line when only part of the
 // ordered quantity is shipped, writes the shipped quantity off stock and
@@ -126,5 +127,15 @@ export async function shipOrderLines(
   }
 
   await refreshOrder(prisma, orderId);
+
+  // For site-managed stock the write-off happened above; make sure other
+  // orders don't keep a READY_TO_SHIP reservation they can no longer fulfil.
+  const siteManagedIds = toShip
+    .filter(({ itemId }) => !options.skipStockFor?.has(items.find((i) => i.id === itemId)!.productId))
+    .map(({ itemId }) => items.find((i) => i.id === itemId)!.productId);
+  if (siteManagedIds.length) {
+    await rebalanceReadyToShip([...new Set(siteManagedIds)]).catch((e) => console.error("[shipOrderLines] rebalance failed", e));
+  }
+
   return { shippedItemIds: toShip.map((s) => s.itemId), remainderItemIds };
 }
