@@ -3,7 +3,7 @@ import { readFile } from "fs/promises";
 import path from "path";
 
 /** Where the Windows program's installers live (served by app/desktop/[file]). */
-export const DESKTOP_RELEASES_DIR = path.join(process.cwd(), "desktop-releases");
+export const DESKTOP_RELEASES_DIR = process.env.DESKTOP_RELEASES_DIR || path.join(process.cwd(), "desktop-releases");
 
 export type DesktopRelease = { version: string; file: string; releasedAt: Date | null };
 
