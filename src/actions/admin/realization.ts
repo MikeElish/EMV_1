@@ -50,7 +50,11 @@ export async function getOrderRealizations(orderId: string): Promise<Realization
 
   const order = await prisma.order.findFirst({
     where: { id: orderId, status: { notIn: ACTIVE_STATUSES } },
-    include: { user: { select: { company: true } }, buyerCompany: true },
+    include: {
+      user: { select: { company: true } },
+      buyerCompany: true,
+      items: { select: { saleRef: true } },
+    },
   });
   if (!order) return { ok: false, error: "Заказ не найден или уже завершён" };
 
@@ -61,9 +65,12 @@ export async function getOrderRealizations(orderId: string): Promise<Realization
   try {
     const buyerRef = await counterpartyRef(company);
     const [list, used] = await Promise.all([findOneCRealizations(buyerRef), usedOneCRealizationRefs()]);
+    const ownRefs = new Set(order.items.map((i) => i.saleRef).filter(Boolean));
     return {
       ok: true,
-      realizations: list.filter((r) => !used.has(r.ref)).map((r) => ({ ref: r.ref, number: r.number, date: r.date, amount: r.amount })),
+      realizations: list
+        .filter((r) => !used.has(r.ref) || ownRefs.has(r.ref))
+        .map((r) => ({ ref: r.ref, number: r.number, date: r.date, amount: r.amount })),
     };
   } catch (error) {
     console.error("[realizations]", error);
@@ -102,6 +109,7 @@ export async function processOrderRealization(formData: FormData): Promise<Reali
       user: { select: { company: true } },
       buyerCompany: true,
       bankTransactions: { where: { incoming: true }, select: { documentNumber: true, date: true } },
+      items: { select: { saleRef: true } },
     },
   });
   if (!order) return { ok: false, error: "Заказ не найден или уже завершён" };
@@ -115,7 +123,10 @@ export async function processOrderRealization(formData: FormData): Promise<Reali
       getOneCRealization(saleRef),
       usedOneCRealizationRefs(),
     ]);
-    if (used.has(realization.ref)) return { ok: false, error: "Эта реализация уже привязана к заказу" };
+    const ownRefs = new Set(order.items.map((i) => i.saleRef).filter(Boolean));
+    if (used.has(realization.ref) && !ownRefs.has(realization.ref)) {
+      return { ok: false, error: "Эта реализация уже привязана к другому заказу" };
+    }
 
     // Fetch lines that will be shipped (must be READY_TO_SHIP).
     const items = await prisma.orderItem.findMany({
