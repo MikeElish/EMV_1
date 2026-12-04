@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { unlink } from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/prisma";
-import { processOrderRealization } from "@/actions/admin/realization";
+import { getOneCRealization } from "@/lib/onec-realization";
+import { generateUpdFromRealization } from "@/lib/upd-generation";
 
 export async function POST(request: Request) {
   const token = new URL(request.url).searchParams.get("token");
@@ -12,9 +13,26 @@ export async function POST(request: Request) {
 
   const order = await prisma.order.findFirst({
     where: { orderNumber: "251126/1" },
-    include: { items: { select: { id: true, status: true, quantity: true, saleRef: true } } },
+    include: {
+      user: { select: { company: true } },
+      buyerCompany: true,
+      bankTransactions: { where: { incoming: true }, select: { documentNumber: true, date: true } },
+      items: {
+        where: { status: "READY_TO_SHIP" },
+        include: { product: { select: { id: true, sku: true, name: true, stock: true } } },
+      },
+    },
   });
   if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
+
+  const saleRef = order.items.find((i) => i.saleRef)?.saleRef;
+  if (!saleRef) return NextResponse.json({ error: "No saleRef" }, { status: 400 });
+
+  const company = order.buyerCompany ?? order.user?.company;
+  if (!company) return NextResponse.json({ error: "No buyer company" }, { status: 400 });
+
+  const realization = await getOneCRealization(saleRef);
+  if (!realization) return NextResponse.json({ error: "Realization not found" }, { status: 404 });
 
   const docs = await prisma.orderDocument.findMany({ where: { orderId: order.id, category: "UPD" } });
   for (const doc of docs) {
@@ -28,23 +46,15 @@ export async function POST(request: Request) {
 
   const quantities: Record<string, number> = {};
   for (const item of order.items) {
-    if (item.status === "READY_TO_SHIP") quantities[item.id] = item.quantity;
+    quantities[item.id] = item.quantity;
   }
-  const saleRef = order.items.find((i) => i.saleRef)?.saleRef;
-  if (!saleRef) return NextResponse.json({ error: "No saleRef" }, { status: 400 });
 
-  const formData = new FormData();
-  formData.set("orderId", order.id);
-  formData.set("saleRef", saleRef);
-  formData.set("quantities", JSON.stringify(quantities));
-
-  const result = await processOrderRealization(formData);
-  if (!result.ok) return NextResponse.json({ error: result.error }, { status: 500 });
+  await generateUpdFromRealization(order, company, realization, order.items, quantities);
 
   const newDocs = await prisma.orderDocument.findMany({
     where: { orderId: order.id, category: "UPD" },
     select: { fileName: true, fileUrl: true },
   });
 
-  return NextResponse.json({ result, documents: newDocs });
+  return NextResponse.json({ ok: true, documents: newDocs });
 }
