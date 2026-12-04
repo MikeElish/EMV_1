@@ -46,9 +46,6 @@ type OneCSaleRow = {
   СуммаДокумента: number;
 };
 
-type OneCGtdRef = { Description?: string; Код?: string };
-type OneCCountryRef = { Code?: string; Description?: string };
-
 type OneCSaleDetail = {
   Ref_Key: string;
   Number: string;
@@ -61,8 +58,8 @@ type OneCSaleDetail = {
     Сумма: number;
     СтавкаНДС: string;
     СуммаНДС: number;
-    НомерГТД?: OneCGtdRef | string;
-    СтранаПроисхождения?: OneCCountryRef | string;
+    НомерГТД_Key?: string;
+    СтранаПроисхождения_Key?: string;
   }[];
 };
 
@@ -83,22 +80,34 @@ export async function findOneCRealizations(counterpartyRef: string): Promise<One
   }));
 }
 
-function refValue(v: unknown): string | undefined {
-  if (typeof v === "string") return v || undefined;
-  if (v && typeof v === "object") {
-    const obj = v as Record<string, unknown>;
-    return String(obj.Description ?? obj.Код ?? obj.Code ?? "").trim() || undefined;
+async function fetchCountries(keys: string[]): Promise<Map<string, { code: string; name: string }>> {
+  const result = new Map<string, { code: string; name: string }>();
+  const filtered = keys.filter(Boolean);
+  if (!filtered.length) return result;
+  const inClause = filtered.map((k) => `guid'${k}'`).join(",");
+  const filter = q(`Ref_Key in (${inClause})`);
+  const r = await oneCGet<{ value: { Ref_Key: string; Code: string; Description: string }[] }>(
+    `/${q("Catalog_СтраныМира")}?$filter=${filter}&$select=Ref_Key,Code,Description`
+  );
+  for (const row of r.value ?? []) {
+    result.set(row.Ref_Key, { code: String(row.Code ?? "").trim(), name: String(row.Description ?? "").trim() });
   }
-  return undefined;
+  return result;
 }
 
-function countryCode(v: unknown): string | undefined {
-  if (typeof v === "string") return v || undefined;
-  if (v && typeof v === "object") {
-    const obj = v as Record<string, unknown>;
-    return String(obj.Code ?? obj.Код ?? "").trim() || undefined;
+async function fetchGtds(keys: string[]): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  const filtered = keys.filter(Boolean);
+  if (!filtered.length) return result;
+  const inClause = filtered.map((k) => `guid'${k}'`).join(",");
+  const filter = q(`Ref_Key in (${inClause})`);
+  const r = await oneCGet<{ value: { Ref_Key: string; Description: string }[] }>(
+    `/${q("Catalog_НомераГТД")}?$filter=${filter}&$select=Ref_Key,Description`
+  );
+  for (const row of r.value ?? []) {
+    result.set(row.Ref_Key, String(row.Description ?? "").trim());
   }
-  return undefined;
+  return result;
 }
 
 /** Full realization with its lines. */
@@ -106,22 +115,31 @@ export async function getOneCRealization(ref: string): Promise<OneCRealization> 
   const r = await oneCGet<OneCSaleDetail>(
     `/${q(SALE)}(guid'${ref}')?$select=Ref_Key,Number,Date,СуммаДокумента,Товары`
   );
+  const rows = r.Товары ?? [];
+  const [countries, gtds] = await Promise.all([
+    fetchCountries(rows.map((l) => l.СтранаПроисхождения_Key).filter(Boolean) as string[]),
+    fetchGtds(rows.map((l) => l.НомерГТД_Key).filter(Boolean) as string[]),
+  ]);
   return {
     ref: r.Ref_Key,
     number: r.Number,
     date: new Date(`${r.Date}+03:00`),
     amount: Math.round((r.СуммаДокумента ?? 0) * 100),
-    lines: (r.Товары ?? []).map((l) => ({
-      itemRef: l.Номенклатура_Key,
-      quantity: l.Количество,
-      price: l.Цена,
-      sum: l.Сумма,
-      vatRate: l.СтавкаНДС,
-      vatSum: l.СуммаНДС,
-      countryCode: countryCode(l.СтранаПроисхождения),
-      countryName: refValue(l.СтранаПроисхождения),
-      gtdNumber: refValue(l.НомерГТД),
-    })),
+    lines: rows.map((l) => {
+      const country = l.СтранаПроисхождения_Key ? countries.get(l.СтранаПроисхождения_Key) : undefined;
+      const gtd = l.НомерГТД_Key ? gtds.get(l.НомерГТД_Key) : undefined;
+      return {
+        itemRef: l.Номенклатура_Key,
+        quantity: l.Количество,
+        price: l.Цена,
+        sum: l.Сумма,
+        vatRate: l.СтавкаНДС,
+        vatSum: l.СуммаНДС,
+        countryCode: country?.code,
+        countryName: country?.name,
+        gtdNumber: gtd,
+      };
+    }),
   };
 }
 
