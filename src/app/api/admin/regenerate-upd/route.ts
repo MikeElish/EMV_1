@@ -18,7 +18,7 @@ export async function POST(request: Request) {
       buyerCompany: true,
       bankTransactions: { where: { incoming: true }, select: { documentNumber: true, date: true } },
       items: {
-        where: { status: "READY_TO_SHIP" },
+        where: { saleRef: { not: null } },
         include: { product: { select: { id: true, sku: true, name: true, stock: true } } },
       },
     },
