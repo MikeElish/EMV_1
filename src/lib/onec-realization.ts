@@ -84,8 +84,7 @@ async function fetchCountries(keys: string[]): Promise<Map<string, { code: strin
   const result = new Map<string, { code: string; name: string }>();
   const filtered = keys.filter(Boolean);
   if (!filtered.length) return result;
-  const inClause = filtered.map((k) => `guid'${k}'`).join(",");
-  const filter = q(`Ref_Key in (${inClause})`);
+  const filter = q(filtered.map((k) => `Ref_Key eq guid'${k}'`).join(" or "));
   const r = await oneCGet<{ value: { Ref_Key: string; Code: string; Description: string }[] }>(
     `/${q("Catalog_СтраныМира")}?$filter=${filter}&$select=Ref_Key,Code,Description`
   );
@@ -99,8 +98,7 @@ async function fetchGtds(keys: string[]): Promise<Map<string, string>> {
   const result = new Map<string, string>();
   const filtered = keys.filter(Boolean);
   if (!filtered.length) return result;
-  const inClause = filtered.map((k) => `guid'${k}'`).join(",");
-  const filter = q(`Ref_Key in (${inClause})`);
+  const filter = q(filtered.map((k) => `Ref_Key eq guid'${k}'`).join(" or "));
   const r = await oneCGet<{ value: { Ref_Key: string; Description: string }[] }>(
     `/${q("Catalog_НомераГТД")}?$filter=${filter}&$select=Ref_Key,Description`
   );
