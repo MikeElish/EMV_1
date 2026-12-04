@@ -28,6 +28,8 @@ export async function generateUpdFromRealization(
   });
   const productByRef = new Map(links.map((l) => [l.ref, l.product]));
 
+  console.log("[upd-generation] realization lines", JSON.stringify(realization.lines, null, 2));
+
   const lines = realization.lines
     .map((l, i) => {
       const product = productByRef.get(l.itemRef);
@@ -46,6 +48,8 @@ export async function generateUpdFromRealization(
       };
     })
     .filter(Boolean) as { sku: string; name: string; quantity: number; price: number; vat: number; countryCode?: string; countryName?: string; gtdNumber?: string }[];
+
+  console.log("[upd-generation] pdf lines", JSON.stringify(lines, null, 2));
 
   const percent = vatPercent(realization.lines[0]?.vatRate ?? "НДС22");
   const terminal = order.deliveryNote?.match(/Терминал: ([^\n]+)/)?.[1]?.trim();
