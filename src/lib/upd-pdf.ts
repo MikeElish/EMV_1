@@ -132,8 +132,10 @@ export function renderUpdPdf(data: UpdData): Promise<Buffer> {
   y = Math.max(y, 34 + 162) + 2;
 
   // ---- Table ------------------------------------------------------------------
+  const tableWidth = COLUMNS.reduce((s, [, w]) => s + w, 0);
+  const tableLeft = L + (R - L - tableWidth) / 2;
   const xs: number[] = [];
-  COLUMNS.reduce((x, [, w]) => (xs.push(x), x + w), L);
+  COLUMNS.reduce((x, [, w]) => (xs.push(x), x + w), tableLeft);
   const continuationHeader = () => {
     text(`Универсальный передаточный документ № ${data.number} от ${data.dateText}`, L, y, { size: 8, font: "b" });
     text("Лист 2", R - 60, y, { width: 60, align: "right", size: 8 });
@@ -214,7 +216,6 @@ export function renderUpdPdf(data: UpdData): Promise<Buffer> {
     line(sx + w * 0.25, y + 12, x + w, y + 12, 0.3);
     text(name, sx + w * 0.25, y + 3, { width: w * 0.37, align: "center" });
     text("(ф.и.о.)", sx + w * 0.25, y + 13, { width: w * 0.37, align: "center", size: 5 });
-    if (seal && existsSync(SIGNATURE)) doc.image(SIGNATURE, sx + 2, y - 12, { fit: [w * 0.234, 31] });
   };
   text("Документ составлен на 1 листе", L, y, { width: 100, size: 6 });
   sign(SIDE + 6, half - 70, "Руководитель организации или иное уполномоченное лицо", "", false);
@@ -264,7 +265,6 @@ export function renderUpdPdf(data: UpdData): Promise<Buffer> {
     ["Наименование экономического субъекта – составителя документа (в т.ч. комиссионера / агента)", `${SELLER.name}, ИНН ${SELLER.inn}`, "[14]"],
   ]);
   text("М.П.", L, leftEnd + 2, { size: 7 });
-  if (existsSync(STAMP)) doc.image(STAMP, L + half * 0.62, leftEnd - 62, { fit: [80, 80] });
   line(L + half - 4, top - 2, L + half - 4, leftEnd + 10, 0.5);
   const rightEnd = col(L + half + 4, half - 4, [
     ["Товар (груз) получил / услуги, результаты работ, права принял", "", "[15]", false],
