@@ -130,8 +130,12 @@ export async function processOrderRealization(formData: FormData): Promise<Reali
     const refByProduct = new Map(links.map((l) => [l.productId, l.ref]));
     const oneCProductIds = new Set(links.map((l) => l.productId));
 
-    // Validate that the realization matches the shipment.
-    const shipTotal = items.reduce((sum, i) => sum + i.priceSnapshot * (quantities[i.id] ?? i.quantity), 0);
+    // Validate that the realization matches the shipment (include line bonuses).
+    const shipTotal = items.reduce((sum, i) => {
+      const shipQty = Math.max(0, Math.min(i.quantity, Number(quantities[i.id] ?? i.quantity)));
+      const bonus = i.quantity ? Math.round(i.bonus * (shipQty / i.quantity)) : i.bonus;
+      return sum + i.priceSnapshot * shipQty + bonus;
+    }, 0);
     if (Math.abs(shipTotal - realization.amount) > 100) {
       return {
         ok: false,
