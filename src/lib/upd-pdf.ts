@@ -45,23 +45,24 @@ const qty = (n: number) => n.toLocaleString("ru-RU", { maximumFractionDigits: 3 
 
 // Goods table: [label, width, column number].
 const COLUMNS: [string, number, string][] = [
-  ["Код товара/ работ, услуг", 50, "А"],
-  ["№ п/п", 22, "1"],
-  ["Наименование товара (описание выполненных работ, оказанных услуг), имущественного права", 182, "1а"],
-  ["Код вида товара", 30, "1б"],
-  ["Единица измерения: код", 28, "2"],
-  ["условное обозначение (национальное)", 34, "2а"],
-  ["Количество (объем)", 38, "3"],
-  ["Цена (тариф) за единицу измерения", 55, "4"],
-  ["Стоимость товаров (работ, услуг), имущественных прав без налога - всего", 62, "5"],
-  ["В том числе сумма акциза", 36, "6"],
-  ["Налоговая ставка", 34, "7"],
-  ["Сумма налога, предъявляемая покупателю", 52, "8"],
-  ["Стоимость товаров (работ, услуг), имущественных прав с налогом - всего", 62, "9"],
-  ["Страна происхождения товара: цифровой код", 32, "10"],
-  ["краткое наименование", 38, "10а"],
-  ["Регистрационный номер декларации на товары или регистрационный номер партии товара, подлежащего прослеживаемости", 47, "11"],
+  ["Код товара/ работ, услуг", 45, "А"],
+  ["№ п/п", 20, "1"],
+  ["Наименование товара (описание выполненных работ, оказанных услуг), имущественного права", 150, "1а"],
+  ["Код вида товара", 25, "1б"],
+  ["Единица измерения: код", 25, "2"],
+  ["условное обозначение (национальное)", 30, "2а"],
+  ["Количество (объем)", 34, "3"],
+  ["Цена (тариф) за единицу измерения", 50, "4"],
+  ["Стоимость товаров (работ, услуг), имущественных прав без налога - всего", 55, "5"],
+  ["В том числе сумма акциза", 30, "6"],
+  ["Налоговая ставка", 30, "7"],
+  ["Сумма налога, предъявляемая покупателю", 48, "8"],
+  ["Стоимость товаров (работ, услуг), имущественных прав с налогом - всего", 55, "9"],
+  ["Страна происхождения товара: цифровой код", 28, "10"],
+  ["краткое наименование", 32, "10а"],
+  ["Регистрационный номер декларации на товары или регистрационный номер партии товара, подлежащего прослеживаемости", 45, "11"],
 ];
+const TABLE_FONT_SIZE = 6.2;
 
 export function renderUpdPdf(data: UpdData): Promise<Buffer> {
   const doc = new PDFDocument({ size: "A4", layout: "landscape", margins: { top: 18, bottom: 18, left: 20, right: 20 } });
@@ -139,14 +140,14 @@ export function renderUpdPdf(data: UpdData): Promise<Buffer> {
     y += 18;
   };
   const tableHeader = () => {
-    const h = Math.max(...COLUMNS.map(([label, w]) => height(label, w - 4, 5.5))) + 6;
+    const h = Math.max(...COLUMNS.map(([label, w]) => height(label, w - 4, 5.2))) + 4;
     COLUMNS.forEach(([label, w], i) => {
       doc.lineWidth(0.5).rect(xs[i], y, w, h).stroke();
-      text(label, xs[i] + 2, y + 3, { width: w - 4, align: "center", size: 5.5 });
-      doc.lineWidth(0.5).rect(xs[i], y + h, w, 9).stroke();
-      text(COLUMNS[i][2], xs[i], y + h + 1.5, { width: w, align: "center", size: 6 });
+      text(label, xs[i] + 2, y + 2, { width: w - 4, align: "center", size: 5.2 });
+      doc.lineWidth(0.5).rect(xs[i], y + h, w, 8).stroke();
+      text(COLUMNS[i][2], xs[i], y + h + 1, { width: w, align: "center", size: 5.5 });
     });
-    y += h + 9;
+    y += h + 8;
   };
   tableHeader();
   rows.forEach((r, n) => {
@@ -168,22 +169,22 @@ export function renderUpdPdf(data: UpdData): Promise<Buffer> {
       r.countryName ?? "--",
       r.gtdNumber ?? "--",
     ];
-    const h = Math.max(...cells.map((c, i) => height(c, COLUMNS[i][1] - 4))) + 4;
-    if (y + h > BOTTOM - 20) {
+    const h = Math.max(...cells.map((c, i) => height(c, COLUMNS[i][1] - 4, TABLE_FONT_SIZE))) + 3;
+    if (y + h > BOTTOM - 16) {
       doc.addPage();
-      y = 18;
+      y = 14;
       continuationHeader();
       tableHeader();
     }
     cells.forEach((c, i) => {
       doc.lineWidth(0.5).rect(xs[i], y, COLUMNS[i][1], h).stroke();
       const right = i >= 6 && i <= 12 && i !== 9 && i !== 10;
-      text(c, xs[i] + 2, y + 2, { width: COLUMNS[i][1] - 4, align: right ? "right" : i === 2 ? "left" : "center" });
+      text(c, xs[i] + 2, y + 1.5, { width: COLUMNS[i][1] - 4, align: right ? "right" : i === 2 ? "left" : "center", size: TABLE_FONT_SIZE });
     });
     y += h;
   });
   // Всего к оплате (9).
-  const th = 11;
+  const th = 9;
   const tx = xs[1];
   doc.lineWidth(0.5).rect(tx, y, xs[8] - tx, th).stroke();
   text("Всего к оплате (9)", tx + 2, y + 2, { font: "b" });
