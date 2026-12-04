@@ -15,6 +15,9 @@ export type UpdLine = {
   /** with VAT, per unit */
   price: number;
   vat: number;
+  countryCode?: string;
+  countryName?: string;
+  gtdNumber?: string;
 };
 
 export type UpdData = {
@@ -105,7 +108,7 @@ export function renderUpdPdf(data: UpdData): Promise<Buffer> {
     const h = Math.max(9, height(value, vw, 7, bold ? "b" : "r"));
     line(hx + lw, y + h, R - 24, y + h, 0.3);
     text(num, R - 22, y, { width: 22, align: "right" });
-    y += h + 1.5;
+    y += h + 1;
   };
   doc.font("b").fontSize(9).text(`Счет-фактура № ${data.number}   от ${data.dateText}`, hx, y);
   text("(1)", R - 22, y + 1, { width: 22, align: "right" });
@@ -125,11 +128,16 @@ export function renderUpdPdf(data: UpdData): Promise<Buffer> {
   field("ИНН/КПП покупателя:", [data.buyer.inn, data.buyer.kpp].filter(Boolean).join("/"), "(6б)");
   field("Валюта: наименование, код", "Российский рубль, 643", "(7)");
   field("Идентификатор государственного контракта, договора (соглашения) (при наличии):", "", "(8)");
-  y = Math.max(y, 34 + 172) + 4;
+  y = Math.max(y, 34 + 162) + 2;
 
   // ---- Table ------------------------------------------------------------------
   const xs: number[] = [];
   COLUMNS.reduce((x, [, w]) => (xs.push(x), x + w), L);
+  const continuationHeader = () => {
+    text(`Универсальный передаточный документ № ${data.number} от ${data.dateText}`, L, y, { size: 8, font: "b" });
+    text("Лист 2", R - 60, y, { width: 60, align: "right", size: 8 });
+    y += 18;
+  };
   const tableHeader = () => {
     const h = Math.max(...COLUMNS.map(([label, w]) => height(label, w - 4, 5.5))) + 6;
     COLUMNS.forEach(([label, w], i) => {
@@ -156,14 +164,15 @@ export function renderUpdPdf(data: UpdData): Promise<Buffer> {
       vatLabel,
       money(r.vat),
       money(r.sum),
-      "--",
-      "--",
-      "--",
+      r.countryCode ?? "--",
+      r.countryName ?? "--",
+      r.gtdNumber ?? "--",
     ];
     const h = Math.max(...cells.map((c, i) => height(c, COLUMNS[i][1] - 4))) + 4;
     if (y + h > BOTTOM - 20) {
       doc.addPage();
-      y = 24;
+      y = 18;
+      continuationHeader();
       tableHeader();
     }
     cells.forEach((c, i) => {
@@ -190,39 +199,41 @@ export function renderUpdPdf(data: UpdData): Promise<Buffer> {
   y += th + 8;
 
   // ---- Signatures and the transfer part ---------------------------------------
-  if (y + 190 > BOTTOM) {
+  if (y + 175 > BOTTOM) {
     doc.addPage();
-    y = 24;
+    y = 18;
+    continuationHeader();
   }
   const half = (R - L) / 2;
   const sign = (x: number, w: number, role: string, name: string, seal: boolean) => {
     text(role, x, y, { width: w * 0.36, size: 6 });
     const sx = x + w * 0.38;
-    line(sx, y + 14, sx + w * 0.22, y + 14, 0.3);
-    text("(подпись)", sx, y + 15, { width: w * 0.22, align: "center", size: 5 });
-    line(sx + w * 0.25, y + 14, x + w, y + 14, 0.3);
-    text(name, sx + w * 0.25, y + 5, { width: w * 0.37, align: "center" });
-    text("(ф.и.о.)", sx + w * 0.25, y + 15, { width: w * 0.37, align: "center", size: 5 });
-    if (seal && existsSync(SIGNATURE)) doc.image(SIGNATURE, sx + 4, y - 8, { fit: [w * 0.18, 26] });
+    line(sx, y + 12, sx + w * 0.22, y + 12, 0.3);
+    text("(подпись)", sx, y + 13, { width: w * 0.22, align: "center", size: 5 });
+    line(sx + w * 0.25, y + 12, x + w, y + 12, 0.3);
+    text(name, sx + w * 0.25, y + 3, { width: w * 0.37, align: "center" });
+    text("(ф.и.о.)", sx + w * 0.25, y + 13, { width: w * 0.37, align: "center", size: 5 });
+    if (seal && existsSync(SIGNATURE)) doc.image(SIGNATURE, sx + 4, y - 8, { fit: [w * 0.18, 24] });
   };
   text("Документ составлен на 1 листе", L, y, { width: 100, size: 6 });
   sign(SIDE + 6, half - 70, "Руководитель организации или иное уполномоченное лицо", "", false);
   sign(SIDE + half - 50, R - (SIDE + half - 50), "Главный бухгалтер или иное уполномоченное лицо", "", false);
-  y += 26;
+  y += 22;
   sign(SIDE + 6, half - 70, "Индивидуальный предприниматель или иное уполномоченное лицо", SELLER.signer, true);
-  line(SIDE + half - 50, y + 14, R, y + 14, 0.3);
-  text("(реквизиты свидетельства о государственной регистрации индивидуального предпринимателя)", SIDE + half - 50, y + 15, { width: R - (SIDE + half - 50), align: "center", size: 5 });
-  y += 26;
+  line(SIDE + half - 50, y + 12, R, y + 12, 0.3);
+  text(SELLER.ogrnip, SIDE + half - 50, y + 1, { width: R - (SIDE + half - 50), align: "center", size: 6.5 });
+  text("(реквизиты свидетельства о государственной регистрации индивидуального предпринимателя)", SIDE + half - 50, y + 13, { width: R - (SIDE + half - 50), align: "center", size: 5 });
+  y += 22;
   line(L, y, R, y, 0.8);
-  y += 4;
+  y += 3;
 
   const wide = (label: string, value: string, num: string) => {
     text(label, L, y, { size: 6.5 });
     const lw = doc.font("r").fontSize(6.5).widthOfString(label) + 6;
     text(value, L + lw, y, { width: R - L - lw - 24 });
-    line(L + lw, y + 9, R - 24, y + 9, 0.3);
+    line(L + lw, y + 8, R - 24, y + 8, 0.3);
     text(num, R - 22, y, { width: 22, align: "right" });
-    y += 13;
+    y += 11;
   };
   wide("Основание передачи (сдачи) / получения (приемки)", data.basis, "[8]");
   wide("Данные о транспортировке и грузе", data.transport, "[9]");
@@ -235,11 +246,11 @@ export function renderUpdPdf(data: UpdData): Promise<Buffer> {
       y += height(`${label} ${num}`, w, 6) + 1;
       if (signed !== undefined) {
         sign(x, w, value ? "Предприниматель" : "", value, !!signed);
-        y += 22;
+        y += 20;
       } else {
         text(value, x, y, { width: w });
-        line(x, y + 9, x + w, y + 9, 0.3);
-        y += 13;
+        line(x, y + 8, x + w, y + 8, 0.3);
+        y += 11;
       }
     }
     return y;

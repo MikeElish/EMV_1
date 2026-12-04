@@ -23,6 +23,12 @@ export type OneCRealizationLine = {
   vatRate: string;
   /** VAT sum in rubles. */
   vatSum: number;
+  /** Country of origin: numeric code (OKSM). */
+  countryCode?: string;
+  /** Country of origin: short name. */
+  countryName?: string;
+  /** Customs declaration number (ГТД). */
+  gtdNumber?: string;
 };
 
 export type OneCRealization = {
@@ -40,6 +46,9 @@ type OneCSaleRow = {
   СуммаДокумента: number;
 };
 
+type OneCGtdRef = { Description?: string; Код?: string };
+type OneCCountryRef = { Code?: string; Description?: string };
+
 type OneCSaleDetail = {
   Ref_Key: string;
   Number: string;
@@ -52,6 +61,8 @@ type OneCSaleDetail = {
     Сумма: number;
     СтавкаНДС: string;
     СуммаНДС: number;
+    НомерГТД?: OneCGtdRef | string;
+    СтранаПроисхождения?: OneCCountryRef | string;
   }[];
 };
 
@@ -72,6 +83,24 @@ export async function findOneCRealizations(counterpartyRef: string): Promise<One
   }));
 }
 
+function refValue(v: unknown): string | undefined {
+  if (typeof v === "string") return v || undefined;
+  if (v && typeof v === "object") {
+    const obj = v as Record<string, unknown>;
+    return String(obj.Description ?? obj.Код ?? obj.Code ?? "").trim() || undefined;
+  }
+  return undefined;
+}
+
+function countryCode(v: unknown): string | undefined {
+  if (typeof v === "string") return v || undefined;
+  if (v && typeof v === "object") {
+    const obj = v as Record<string, unknown>;
+    return String(obj.Code ?? obj.Код ?? "").trim() || undefined;
+  }
+  return undefined;
+}
+
 /** Full realization with its lines. */
 export async function getOneCRealization(ref: string): Promise<OneCRealization> {
   const r = await oneCGet<OneCSaleDetail>(
@@ -89,6 +118,9 @@ export async function getOneCRealization(ref: string): Promise<OneCRealization> 
       sum: l.Сумма,
       vatRate: l.СтавкаНДС,
       vatSum: l.СуммаНДС,
+      countryCode: countryCode(l.СтранаПроисхождения),
+      countryName: refValue(l.СтранаПроисхождения),
+      gtdNumber: refValue(l.НомерГТД),
     })),
   };
 }

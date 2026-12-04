@@ -243,7 +243,7 @@ export async function processOrderRealization(formData: FormData): Promise<Reali
 async function generateUpdFromRealization(
   order: { id: string; orderNumber: string; deliveryNote: string | null; invoiceNumber: string | null; invoiceDate: Date | null; handover: string | null; handoverNote: string | null; bankTransactions: { documentNumber: string | null; date: Date }[] },
   company: { name: string; address: string | null; inn: string | null; kpp: string | null; hasContract: boolean; contract: string | null },
-  realization: { ref: string; number: string; date: Date; lines: { itemRef: string; quantity: number; price: number; sum: number; vatRate: string; vatSum: number }[] },
+  realization: { ref: string; number: string; date: Date; lines: { itemRef: string; quantity: number; price: number; sum: number; vatRate: string; vatSum: number; countryCode?: string; countryName?: string; gtdNumber?: string }[] },
   items: { id: string; productId: string; nameSnapshot: string; quantity: number; priceSnapshot: number; bonus: number; product: { id: string; sku: string; name: string } }[],
   quantities: Record<string, number>
 ) {
@@ -278,9 +278,12 @@ async function generateUpdFromRealization(
         quantity: qty,
         price: Math.round(l.price * 100),
         vat: Math.round((l.vatSum / l.quantity) * qty * 100),
+        countryCode: l.countryCode,
+        countryName: l.countryName,
+        gtdNumber: l.gtdNumber,
       };
     })
-    .filter(Boolean) as { sku: string; name: string; quantity: number; price: number; vat: number }[];
+    .filter(Boolean) as { sku: string; name: string; quantity: number; price: number; vat: number; countryCode?: string; countryName?: string; gtdNumber?: string }[];
 
   const percent = vatPercent(realization.lines[0]?.vatRate ?? "НДС22");
   const terminal = order.deliveryNote?.match(/Терминал: ([^\n]+)/)?.[1]?.trim();
