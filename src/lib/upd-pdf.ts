@@ -98,7 +98,7 @@ export function renderUpdPdf(data: UpdData): Promise<Buffer> {
   doc.lineWidth(0.8).rect(L + 30, y + 30, 18, 14).stroke();
   text("1", L + 30, y + 33, { width: 18, align: "center", font: "b", size: 9 });
   text("1 – счет-фактура и передаточный документ (акт)\n2 – передаточный документ (акт)", L, y + 50, { width: 104, size: 5.5 });
-  line(SIDE, y - 4, SIDE, y + 168, 0.8);
+  line(SIDE, y - 4, SIDE, y + 155, 0.8);
 
   const hx = SIDE + 6;
   const field = (label: string, value: string, num: string, bold = false) => {
@@ -214,7 +214,7 @@ export function renderUpdPdf(data: UpdData): Promise<Buffer> {
     line(sx + w * 0.25, y + 12, x + w, y + 12, 0.3);
     text(name, sx + w * 0.25, y + 3, { width: w * 0.37, align: "center" });
     text("(ф.и.о.)", sx + w * 0.25, y + 13, { width: w * 0.37, align: "center", size: 5 });
-    if (seal && existsSync(SIGNATURE)) doc.image(SIGNATURE, sx + 4, y - 8, { fit: [w * 0.18, 24] });
+    if (seal && existsSync(SIGNATURE)) doc.image(SIGNATURE, sx + 2, y - 12, { fit: [w * 0.234, 31] });
   };
   text("Документ составлен на 1 листе", L, y, { width: 100, size: 6 });
   sign(SIDE + 6, half - 70, "Руководитель организации или иное уполномоченное лицо", "", false);
