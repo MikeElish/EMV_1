@@ -236,8 +236,16 @@ async function generateUpdFromRealization(
   items: { id: string; productId: string; nameSnapshot: string; quantity: number; priceSnapshot: number; bonus: number; product: { id: string; sku: string; name: string } }[],
   quantities: Record<string, number>
 ) {
-  const updNumber = await getOneCRealizationInvoiceNumber(realization.ref);
   const ruDate = (d: Date) => d.toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" });
+
+  // Prefer the issued Счет-фактура number; fall back to the realization number
+  // if the Счет-фактура entity is not published in OData.
+  let updNumber = realization.number;
+  try {
+    updNumber = await getOneCRealizationInvoiceNumber(realization.ref);
+  } catch (error) {
+    console.error("[realization] invoice number lookup failed, using realization number", error);
+  }
 
   // Map realization lines to site products for names/SKU.
   const links = await prisma.oneCProductLink.findMany({
