@@ -99,11 +99,12 @@ async function fetchGtds(keys: string[]): Promise<Map<string, string>> {
   const filtered = keys.filter(Boolean);
   if (!filtered.length) return result;
   const filter = q(filtered.map((k) => `Ref_Key eq guid'${k}'`).join(" or "));
-  const r = await oneCGet<{ value: { Ref_Key: string; Description: string }[] }>(
-    `/${q("Catalog_НомераГТД")}?$filter=${filter}&$select=Ref_Key,Description`
+  const r = await oneCGet<{ value: { Ref_Key: string; Code: string; РегистрационныйНомер?: string }[] }>(
+    `/${q("Catalog_НомераГТД")}?$filter=${filter}&$select=Ref_Key,Code,РегистрационныйНомер`
   );
   for (const row of r.value ?? []) {
-    result.set(row.Ref_Key, String(row.Description ?? "").trim());
+    const value = String(row.РегистрационныйНомер ?? row.Code ?? "").trim();
+    if (value) result.set(row.Ref_Key, value);
   }
   return result;
 }
