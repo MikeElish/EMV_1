@@ -2,7 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { addManualSupplierOrderLine, getManualSupplierOrderFormData } from "@/actions/admin/supplier-orders";
+import {
+  addManualSupplierOrderLine,
+  getManualSupplierOrderFormData,
+  getManualSupplierOrderTargets,
+} from "@/actions/admin/supplier-orders";
 import { Modal } from "@/components/Modal";
 import { SearchSelect } from "@/components/SearchSelect";
 import { formatAdminPrice, rublesToKopecksRoundedUp } from "@/lib/money";
@@ -10,12 +14,14 @@ import { formatAdminPrice, rublesToKopecksRoundedUp } from "@/lib/money";
 export function AddSupplierOrderLineModal({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [data, setData] = useState<Awaited<ReturnType<typeof getManualSupplierOrderFormData>> | null>(null);
+  const [orderTargets, setOrderTargets] = useState<Awaited<ReturnType<typeof getManualSupplierOrderTargets>>>([]);
   const [query, setQuery] = useState("");
   const [productId, setProductId] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [price, setPrice] = useState("");
   const [purchaseTarget, setPurchaseTarget] = useState("");
+  const [targetsProductId, setTargetsProductId] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,6 +31,30 @@ export function AddSupplierOrderLineModal({ onClose }: { onClose: () => void }) 
     });
   }, []);
 
+  useEffect(() => {
+    if (!productId) return;
+
+    let active = true;
+    getManualSupplierOrderTargets(productId)
+      .then((targets) => {
+        if (active) {
+          setOrderTargets(targets);
+          setTargetsProductId(productId);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setOrderTargets([]);
+          setTargetsProductId(productId);
+          setError(cause instanceof Error ? cause.message : "Не удалось загрузить позиции заказов");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [productId]);
+
+  const targetsLoading = !!productId && targetsProductId !== productId;
   const products = useMemo(() => data?.products ?? [], [data]);
   const filtered = useMemo(() => {
     const value = query.trim().toLocaleLowerCase("ru");
@@ -83,7 +113,13 @@ export function AddSupplierOrderLineModal({ onClose }: { onClose: () => void }) 
                     key={product.id}
                     type="button"
                     onClick={() => {
-                      setProductId(product.id);
+                      if (product.id !== productId) {
+                        setProductId(product.id);
+                        setTargetsProductId("");
+                        setOrderTargets([]);
+                      }
+                      setPurchaseTarget("");
+                      setError(null);
                       setQuery(`${product.sku} — ${product.name}`);
                       setPrice((product.purchasePrice / 100).toFixed(2).replace(/\.00$/, ""));
                     }}
@@ -122,21 +158,28 @@ export function AddSupplierOrderLineModal({ onClose }: { onClose: () => void }) 
               <SearchSelect
                 id="buyer-order-number"
                 value={purchaseTarget}
-                onChange={setPurchaseTarget}
-                emptyLabel="— без привязки к заказу —"
+                onChange={(value) => {
+                  setPurchaseTarget(value);
+                  const target = orderTargets.find((item) => `item:${item.id}` === value);
+                  if (target) setQuantity(String(target.remainingQuantity));
+                }}
+                emptyLabel="Без привязки"
                 options={[
                   { value: "warehouse", label: "На склад", hint: "Пополнение остатков" },
-                  ...data.buyerOrders.map((order) => ({
-                    value: `order:${order.orderNumber}`,
-                    label: `Заказ № ${order.orderNumber}`,
-                    hint: `${order.customerName} · ${new Date(order.createdAt).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" })}`,
+                  ...orderTargets.map((item) => ({
+                    value: `item:${item.id}`,
+                    label: `Заказ № ${item.orderNumber}`,
+                    hint: `${item.customerName} · к закупке ${item.remainingQuantity} из ${item.quantity} шт.`,
                   })),
                 ]}
-                placeholder="Заказ покупателя или «На склад»"
+                placeholder="Позиция заказа покупателя или «На склад»"
                 className="mt-1"
               />
-              {data.buyerOrders.length === 0 && (
-                <p className="mt-1 text-xs text-foreground/50">Нет заказов покупателей с незакрытыми позициями.</p>
+              {productId && targetsLoading && (
+                <p className="mt-1 text-xs text-foreground/50">Проверяем потребность по заказам…</p>
+              )}
+              {productId && !targetsLoading && orderTargets.length === 0 && (
+                <p className="mt-1 text-xs text-foreground/50">Нет незакупленной потребности по этому товару в активных заказах.</p>
               )}
             </div>
             {selected && <p className="text-xs text-foreground/50">В наличии: {selected.stock} шт. · цена закупки {formatAdminPrice(selected.purchasePrice)}</p>}

@@ -45,6 +45,11 @@ const optionalPrice = z.preprocess(
   z.coerce.number().min(0, "Цена должна быть числом ≥ 0").optional()
 );
 
+const optionalText = z.preprocess(
+  (v) => (typeof v === "string" && !v.trim() ? undefined : v),
+  z.string().trim().optional()
+);
+
 export const csvRowSchema = z.object({
   brand: z.string().trim().min(1, "Бренд обязателен"),
   name: z.string().trim().min(1, "Наименование товара обязательно"),
@@ -52,13 +57,13 @@ export const csvRowSchema = z.object({
   // Empty or "0" means the product has no stock on hand -- it stays
   // importable and is simply shown storefront-side as "Под заказ".
   stock: z.coerce.number().int().min(0, "Количество должно быть целым числом ≥ 0"),
-  purchasePrice: z.coerce.number().positive("Цена закупки обязательна и должна быть > 0"),
+  purchasePrice: optionalPrice,
   // Empty means "calculate from the base markup in Настройки → Цены".
   retailPrice: optionalPrice,
   wholesalePrice: optionalPrice,
   dealerPrice: optionalPrice,
   // Matched against a company with the role "Поставщик" by INN or by name.
-  supplier: z.string().trim().min(1, "Поставщик обязателен"),
+  supplier: optionalText,
   // Matched against either the category's name or its slug (see
   // resolveImportCategory in actions/admin/import.ts) -- so Cyrillic names
   // like "Гидравлика" work here, not just the Latin slug.
@@ -75,7 +80,8 @@ export type CsvRow = z.infer<typeof csvRowSchema>;
 // to an existing Category, plus enough bookkeeping (row number, current DB
 // stock if the SKU already exists) to drive the duplicate-SKU and
 // stock-decrease review steps client-side before anything is written.
-export type AnalyzedRow = CsvRow & {
+export type AnalyzedRow = Omit<CsvRow, "purchasePrice"> & {
+  purchasePrice: number;
   rowNumber: number;
   categoryId: string;
   supplierId: string;

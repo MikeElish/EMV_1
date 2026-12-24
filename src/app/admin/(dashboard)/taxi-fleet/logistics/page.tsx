@@ -1,11 +1,13 @@
 import { requireSection } from "@/lib/access-server";
 import { CrmPage } from "@/components/admin/CrmTableFrame";
-import { LogisticsTable } from "@/components/admin/LogisticsTable";
-import { getLogisticsRequests } from "@/actions/admin/logistics";
+import { TaxiLogisticsTable } from "@/components/admin/TaxiLogisticsTable";
+import { getTaxiLogistics } from "@/actions/admin/taxi-logistics";
+import { getMyAccess } from "@/lib/access-server";
 
 export default async function TaxiFleetLogisticsPage() {
   await requireSection("taxi.logistics", "view");
-  const result = await getLogisticsRequests();
+  const access = await getMyAccess();
+  const result = await getTaxiLogistics();
   if (!result.ok) {
     return (
       <CrmPage>
@@ -15,7 +17,14 @@ export default async function TaxiFleetLogisticsPage() {
   }
   return (
     <CrmPage>
-      <LogisticsTable requests={result.requests} />
+      <TaxiLogisticsTable
+        orders={result.orders}
+        isDriver={access?.role === "DRIVER"}
+        drivers={result.drivers.map((driver) => ({
+          id: driver.id,
+          name: [driver.lastName, driver.firstName, driver.patronymic].filter(Boolean).join(" ") || driver.login,
+        }))}
+      />
     </CrmPage>
   );
 }

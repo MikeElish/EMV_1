@@ -6,15 +6,11 @@ EMV — группа компаний в Санкт-Петербурге. Осн
 
 - Магазин запчастей: https://emv.one/shop
 - Каталог по брендам: https://emv.one/shop/brands
-- Категории запчастей: https://emv.one/shop/categories
+- Каталог и категории запчастей: https://emv.one/shop
 - Карточка товара: https://emv.one/shop/product/{slug}
 - Такси EMV: https://emv.one/taxi
 - О такси: https://emv.one/taxi/about
 - Контакты такси: https://emv.one/taxi/contacts
-
-## Для сотрудников
-
-- Вход в админку: https://emv.one/admin
 
 ## Контакты
 

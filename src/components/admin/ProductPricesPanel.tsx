@@ -91,14 +91,20 @@ export function initialPrices(
       ...firstOffer,
     };
   }
-  const field = (price: number): PriceField => ({
-    pct: pctToString(markupOf(existing.purchase, price)),
+  const field = (kind: SaleKind, price: number): PriceField => ({
+    pct: pctToString(
+      existing.purchase > 0 ? markupOf(existing.purchase, price) : markups[MARKUP_KEY[kind]],
+    ),
     rub: kopecksToRub(price),
   });
   return {
     supplierId: existing.supplierId ?? "",
     purchaseRub: kopecksToRub(existing.purchase),
-    sale: { retail: field(existing.retail), wholesale: field(existing.wholesale), dealer: field(existing.dealer) },
+    sale: {
+      retail: field("retail", existing.retail),
+      wholesale: field("wholesale", existing.wholesale),
+      dealer: field("dealer", existing.dealer),
+    },
     ...firstOffer,
   };
 }
@@ -199,6 +205,7 @@ export function ProductPricesPanel({
 }) {
   const role = useRole();
   const purchase = toKopecks(value.purchaseRub);
+  const hasAvailableOffers = offers.some((offer) => !offer.noOffer);
 
   function setPurchase(purchaseRub: string) {
     onChange(setPurchaseState(purchaseRub));
@@ -240,7 +247,7 @@ export function ProductPricesPanel({
 
   return (
     <div className="space-y-4">
-      {offers.length > 0 ? (
+      {hasAvailableOffers ? (
         <OffersTable offers={offers} selectedId={value.selectedOfferId} onSelect={selectOffer} />
       ) : (
         <>
@@ -337,6 +344,9 @@ export function ProductPricesPanel({
               </datalist>
             </div>
           </div>
+          {offers.length > 0 && (
+            <OffersTable offers={offers} selectedId={value.selectedOfferId} onSelect={selectOffer} />
+          )}
         </>
       )}
 

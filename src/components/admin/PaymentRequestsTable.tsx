@@ -118,6 +118,7 @@ function RequestCard({ request, onClose }: { request: PaymentRequestRow | null; 
   const [companyId, setCompanyId] = useState(request?.companyId ?? "");
   const [orderId, setOrderId] = useState(request?.orderId ?? "");
   const [fund, setFund] = useState(request?.fund ?? "FREE");
+  const [employeeId, setEmployeeId] = useState(request?.managerId ?? "");
   const [purposeCategory, setPurposeCategory] = useState(request?.purposeCategory ?? "OTHER");
   const [vatPercent, setVatPercent] = useState<number | null>(request?.vatPercent ?? 22);
   const [customVatPercent, setCustomVatPercent] = useState(String(request?.vatPercent ?? ""));
@@ -160,6 +161,7 @@ function RequestCard({ request, onClose }: { request: PaymentRequestRow | null; 
     const input: PaymentRequestInput = {
       id: request?.id ?? null,
       companyId: companyId || null,
+      managerId: purposeCategory === "SALARY" ? employeeId || null : null,
       orderId: orderId || null,
       amount,
       vatPercent: finalVatPercent,
@@ -190,8 +192,21 @@ function RequestCard({ request, onClose }: { request: PaymentRequestRow | null; 
         <form onSubmit={submit} className="mt-4 space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="text-sm text-foreground/60">{request?.managerId ? "Получатель (менеджер)" : "Контрагент *"}</label>
-              {request?.managerId ? (
+              <label className="text-sm text-foreground/60">
+                {purposeCategory === "SALARY" ? "Сотрудник *" : request?.managerId ? "Получатель (менеджер)" : "Контрагент *"}
+              </label>
+              {purposeCategory === "SALARY" ? (
+                <SearchSelect
+                  value={employeeId}
+                  onChange={setEmployeeId}
+                  emptyLabel="— не выбран —"
+                  options={(data?.employees ?? []).map((employee) => ({
+                    value: employee.id,
+                    label: [employee.lastName, employee.firstName, employee.patronymic].filter(Boolean).join(" ") || employee.login,
+                  }))}
+                  className="mt-1"
+                />
+              ) : request?.managerId ? (
                 <p className="mt-1 rounded-md border border-foreground/10 px-3 py-2 text-sm">{request.companyName ?? "Менеджер"}</p>
               ) : (
                 <>

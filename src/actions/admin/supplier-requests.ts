@@ -5,11 +5,39 @@ import { absoluteUrl } from "@/lib/site";
 import { sendSiteMail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { accessDenied, getMyAccess } from "@/lib/access-server";
-import { newSupplierQuoteToken, supplierQuoteTokenHash } from "@/lib/supplier-quote";
+import {
+  newSupplierQuoteToken,
+  supplierQuoteTokenHash,
+  SUPPLIER_REQUEST_ORDER_STATUSES,
+} from "@/lib/supplier-quote";
 import { newSupplierInvoiceToken, supplierInvoiceTokenHash } from "@/lib/supplier-invoice-portal";
 import { MAX_MONEY_MINOR, parseSupplierCurrency, type SupplierCurrency } from "@/lib/supplier-currency";
 import { buildSupplierRequestExcel, isForeignSupplier } from "@/lib/supplier-request-excel";
 import { logisticsDaysFromSettings } from "@/lib/logistics-days";
+
+function supplierMailBodies({
+  greeting,
+  main,
+  attachmentNote,
+  url,
+}: {
+  greeting: string;
+  main: string;
+  attachmentNote: string;
+  url: string;
+}) {
+  const toHtml = (s: string) => s.replace(/</g, "&lt;").replace(/\n/g, "<br>");
+  const text = `${greeting}\n\n${main}${attachmentNote}\n\nБезопасная ссылка: ${url}`;
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#111">
+  <p style="margin:0 0 12px">${toHtml(greeting)}</p>
+  <p style="margin:0 0 12px">${toHtml(main)}${toHtml(attachmentNote)}</p>
+  <p style="margin:16px 0">
+    <a href="${url}" style="display:inline-block;padding:10px 18px;background:#111;color:#fff;text-decoration:none;border-radius:4px">Открыть безопасную ссылку</a>
+  </p>
+  <p style="margin:0;font-size:12px;color:#666">Если кнопка не работает, скопируйте ссылку:<br>${url.replace(/</g, "&lt;")}</p>
+</div>`;
+  return { text, html };
+}
 
 export type SupplierRequestData = {
   orders: {
@@ -72,7 +100,7 @@ async function buyerOrdersByNumber(orderNumbers: string[]) {
           orderNumber: true,
           managerId: true,
           items: {
-            where: { cancelled: false, status: "CHECKING" },
+            where: { cancelled: false, status: { in: SUPPLIER_REQUEST_ORDER_STATUSES } },
             select: {
               productId: true,
               quantity: true,
@@ -416,12 +444,20 @@ export async function submitSupplierRequests(input: SendInput): Promise<Supplier
       data: { status: "REQUESTED" },
     });
     const url = absoluteUrl(`/supplier-proposal/${token}`);
+    const quoteMail = supplierMailBodies({
+      greeting: `Добрый день${supplier.contactName ? `, ${supplier.contactName}` : ""}!`,
+      main: `Просим предоставить коммерческое предложение по заказу ${group.orderNumber}.`,
+      attachmentNote: quoteAttachment
+        ? "\n\nВо вложении Excel-файл с запрашиваемыми позициями. Просим заполнить цены и сроки и отправить файл в ответе."
+        : "",
+      url,
+    });
     let messageId: string;
     try {
       messageId = await sendSiteMail({
         to: supplier.contactEmail!,
         subject: `Запрос КП — заказ ${group.orderNumber}`,
-        text: `Добрый день${supplier.contactName ? `, ${supplier.contactName}` : ""}!\n\nПросим предоставить коммерческое предложение по заказу ${group.orderNumber}.${quoteAttachment ? "\n\nВо вложении Excel-файл с запрашиваемыми позициями. Просим заполнить цены и сроки и отправить файл в ответе." : ""}\n\nБезопасная ссылка: ${url}`,
+        ...quoteMail,
         ...(quoteAttachment ? { attachments: [quoteAttachment] } : {}),
       });
     } catch (error) {
@@ -489,6 +525,14 @@ export async function submitSupplierRequests(input: SendInput): Promise<Supplier
       ? { filename: `Заказ поставщику № ${purchase.number}.xlsx`, content: buildSupplierRequestExcel(purchaseExcelLines) }
       : undefined;
 
+    const invoiceMail = supplierMailBodies({
+      greeting: `Добрый день${supplier.contactName ? `, ${supplier.contactName}` : ""}!`,
+      main: `Просим предоставить счёт на оплату по заказу поставщику № ${purchase.number}.`,
+      attachmentNote: purchaseAttachment
+        ? "\n\nВо вложении Excel-файл с запрашиваемыми позициями. Просим заполнить цены и сроки и отправить файл в ответе."
+        : "",
+      url,
+    });
     let messageId: string;
     try {
       messageId = await sendSiteMail({
@@ -496,7 +540,7 @@ export async function submitSupplierRequests(input: SendInput): Promise<Supplier
         cc: "emv@emv.one",
         replyTo: "emv@emv.one",
         subject: `Заказ поставщику № ${purchase.number}${currency === "RUB" ? "" : ` (${currency})`}`,
-        text: `Добрый день${supplier.contactName ? `, ${supplier.contactName}` : ""}!\n\nПросим предоставить счёт на оплату по заказу поставщику № ${purchase.number}.${purchaseAttachment ? "\n\nВо вложении Excel-файл с запрашиваемыми позициями. Просим заполнить цены и сроки и отправить файл в ответе." : ""}\n\nБезопасная ссылка: ${url}`,
+        ...invoiceMail,
         ...(purchaseAttachment ? { attachments: [purchaseAttachment] } : {}),
       });
     } catch (error) {

@@ -6,6 +6,7 @@ export type PaymentRequestStatus = (typeof PAYMENT_REQUEST_STATUSES)[number];
 export type PaymentRequestInput = {
   id: string | null;
   companyId: string | null;
+  managerId?: string | null;
   orderId: string | null;
   /** kopecks */
   amount: number;

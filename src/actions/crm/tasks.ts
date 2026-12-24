@@ -31,7 +31,7 @@ export type TaskListItem = {
 export async function listTasks(): Promise<{ ok: true; tasks: TaskListItem[] } | { ok: false; error: string }> {
   const session = await getAdminSession();
   if (!session) return { ok: false, error: "Требуется вход" };
-  const denied = await accessDenied("crm.tasks", "view");
+  const denied = await accessDenied("tasks", "view");
   if (denied) return denied;
 
   const tasks = await prisma.task.findMany({
@@ -80,7 +80,7 @@ export async function listTasks(): Promise<{ ok: true; tasks: TaskListItem[] } |
 export async function createTask(input: unknown): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const session = await getAdminSession();
   if (!session) return { ok: false, error: "Требуется вход" };
-  const denied = await accessDenied("crm.tasks", "edit");
+  const denied = await accessDenied("tasks", "edit");
   if (denied) return denied;
 
   const parsed = taskSchema.safeParse(input);
@@ -133,7 +133,7 @@ export async function updateTaskStatus(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const session = await getAdminSession();
   if (!session) return { ok: false, error: "Требуется вход" };
-  const denied = await accessDenied("crm.tasks", "edit");
+  const denied = await accessDenied("tasks", "edit");
   if (denied) return denied;
 
   const task = await prisma.task.findUnique({ where: { id }, select: { assigneeId: true, creatorId: true, status: true, basis: true, sourceType: true, sourceId: true } });
@@ -160,7 +160,7 @@ export async function respondToTask(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const session = await getAdminSession();
   if (!session) return { ok: false, error: "Требуется вход" };
-  const denied = await accessDenied("crm.tasks", "edit");
+  const denied = await accessDenied("tasks", "edit");
   if (denied) return denied;
 
   const parsed = taskResponseSchema.safeParse({ response });
@@ -205,7 +205,11 @@ function toIsoLocal(d: Date) {
 function parseLocalDate(value: string): Date | null {
   const m = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
   if (!m) return null;
-  const [_, y, mo, d, h, mi] = m;
+  const y = m[1];
+  const mo = m[2];
+  const d = m[3];
+  const h = m[4];
+  const mi = m[5];
   const date = new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi));
   if (isNaN(date.getTime())) return null;
   return date;

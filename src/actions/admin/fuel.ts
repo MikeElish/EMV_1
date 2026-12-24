@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { accessDenied } from "@/lib/access-server";
 import { uploadFuelReceiptFile, deleteFuelReceiptFile } from "@/lib/fuel-receipt-storage";
 import { VAT_RATES } from "@/lib/fuel";
+import { recalculateTaxiOrderDeductions } from "@/actions/admin/taxi-logistics";
+import { getMyAccess } from "@/lib/access-server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -18,6 +20,7 @@ const num = (value: FormDataEntryValue | null) => Number(String(value ?? "").rep
 export async function createFuelReceipt(formData: FormData): Promise<ActionResult> {
   const denied = await accessDenied("taxi.fuel");
   if (denied) return denied;
+  const me = await getMyAccess();
 
   const date = new Date(String(formData.get("date") ?? ""));
   const driverName = String(formData.get("driverName") ?? "").trim();
@@ -45,13 +48,36 @@ export async function createFuelReceipt(formData: FormData): Promise<ActionResul
 
   const vehicle = await prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true } });
   if (!vehicle) return { ok: false, error: "Выберите машину" };
+  let driverId: string | null = null;
+  let resolvedDriverName = driverName;
+  if (me?.role === "DRIVER") {
+    driverId = me.userId;
+    const driver = await prisma.user.findUnique({
+      where: { id: me.userId },
+      select: { lastName: true, firstName: true, patronymic: true, login: true },
+    });
+    if (driver) resolvedDriverName = [driver.lastName, driver.firstName, driver.patronymic].filter(Boolean).join(" ") || driver.login;
+  } else {
+    const driver = await prisma.user.findFirst({
+      where: {
+        role: "DRIVER",
+        OR: [
+          { login: { equals: driverName, mode: "insensitive" } },
+          { lastName: { contains: driverName, mode: "insensitive" } },
+        ],
+      },
+      select: { id: true },
+    });
+    if (driver) driverId = driver.id;
+  }
 
   const pricePerLiter = Math.round(price * 100);
   const fileUrl = await uploadFuelReceiptFile(Buffer.from(await file.arrayBuffer()), file.name);
   await prisma.fuelReceipt.create({
     data: {
       date,
-      driverName,
+      driverId,
+      driverName: resolvedDriverName,
       vehicleId,
       fuelType,
       liters: Math.round(liters * 100) / 100,
@@ -64,6 +90,7 @@ export async function createFuelReceipt(formData: FormData): Promise<ActionResul
       fileUrl,
     },
   });
+  await recalculateTaxiOrderDeductions(date);
   revalidatePath("/admin/taxi-fleet/fuel");
   return { ok: true };
 }
@@ -71,9 +98,12 @@ export async function createFuelReceipt(formData: FormData): Promise<ActionResul
 export async function deleteFuelReceipt(id: string): Promise<ActionResult> {
   const denied = await accessDenied("taxi.fuel");
   if (denied) return denied;
+  const me = await getMyAccess();
   const receipt = await prisma.fuelReceipt.findUnique({ where: { id } });
   if (!receipt) return { ok: false, error: "Запись не найдена" };
+  if (me?.role === "DRIVER" && receipt.driverId !== me.userId) return { ok: false, error: "Можно удалять только свою заправку" };
   await prisma.fuelReceipt.delete({ where: { id } });
+  await recalculateTaxiOrderDeductions(receipt.date);
   await deleteFuelReceiptFile(receipt.fileUrl);
   revalidatePath("/admin/taxi-fleet/fuel");
   return { ok: true };

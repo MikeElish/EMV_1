@@ -235,6 +235,7 @@ function NewFuelReceipt({
             type="file"
             required
             accept=".pdf,image/*"
+            capture="environment"
             className="mt-1 block w-full text-sm file:mr-3 file:rounded-md file:border file:border-foreground/20 file:bg-transparent file:px-3 file:py-1.5 file:text-sm file:text-foreground"
           />
         </div>

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { accessDenied, requireSection } from "@/lib/access-server";
 import { repairLineSchema, repairSchema, REPAIR_STATUS_LABELS, type RepairInput, type RepairLineInput } from "@/lib/validators/repairs";
 import { deleteRepairDocumentFile, uploadRepairDocumentFile } from "@/lib/repair-document-storage";
+import { recalculateTaxiOrderDeductions } from "@/actions/admin/taxi-logistics";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -30,10 +31,12 @@ export async function saveRepair(id: string | null, input: RepairInput): Promise
   if (id) {
     const updated = await prisma.repair.updateMany({ where: { id }, data });
     if (!updated.count) return { ok: false, error: "Карточка ремонта не найдена" };
+    await recalculateTaxiOrderDeductions(data.date);
     revalidate();
     return { ok: true, id };
   }
   const created = await prisma.repair.create({ data });
+  await recalculateTaxiOrderDeductions(created.date);
   revalidate();
   return { ok: true, id: created.id };
 }
@@ -52,9 +55,11 @@ export async function setRepairStatus(id: string, status: RepairStatus): Promise
 export async function deleteRepair(id: string): Promise<ActionResult> {
   const denied = await accessDenied(SECTION);
   if (denied) return denied;
+  const repair = await prisma.repair.findUnique({ where: { id }, select: { date: true } });
   const docs = await prisma.repairDocument.findMany({ where: { repairId: id }, select: { fileUrl: true } });
   await prisma.repair.deleteMany({ where: { id } });
   await Promise.all(docs.map((d) => deleteRepairDocumentFile(d.fileUrl)));
+  if (repair) await recalculateTaxiOrderDeductions(repair.date);
   revalidate();
   return { ok: true };
 }
@@ -116,6 +121,8 @@ export async function saveRepairLine(repairId: string, lineId: string | null, in
   } else {
     await prisma.repairLine.create({ data: { repairId, ...data } });
   }
+  const repair = await prisma.repair.findUnique({ where: { id: repairId }, select: { date: true } });
+  if (repair) await recalculateTaxiOrderDeductions(repair.date);
   revalidate();
   return { ok: true };
 }
@@ -123,7 +130,9 @@ export async function saveRepairLine(repairId: string, lineId: string | null, in
 export async function deleteRepairLine(id: string): Promise<ActionResult> {
   const denied = await accessDenied(SECTION);
   if (denied) return denied;
+  const line = await prisma.repairLine.findUnique({ where: { id }, select: { repair: { select: { date: true } } } });
   await prisma.repairLine.deleteMany({ where: { id } });
+  if (line) await recalculateTaxiOrderDeductions(line.repair.date);
   revalidate();
   return { ok: true };
 }

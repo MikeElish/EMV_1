@@ -1,10 +1,11 @@
 import "server-only";
 import type { Vehicle } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { normalizePlate } from "@/lib/plate";
 import { YandexFleetError } from "@/lib/yandex-fleet";
 import { isFleetConfigured, listFleetCars, type FleetCar } from "@/lib/yandex-fleet-data";
 
-export type FleetLink = { callsign: string; status: string };
+export type FleetLink = { id: string; callsign: string; status: string };
 
 export type FleetReconciliation =
   | { configured: false }
@@ -38,7 +39,10 @@ export async function reconcileWithFleet(vehicles: Vehicle[]): Promise<FleetReco
     const plate = normalizePlate(v.licensePlate);
     const car = cars.find((c) => normalizePlate(c.number) === plate || sameVin(c.vin, v.vin));
     if (car) used.add(car.id);
-    links[v.id] = car ? { callsign: car.callsign, status: car.status } : null;
+    links[v.id] = car ? { id: car.id, callsign: car.callsign, status: car.status } : null;
+    if (car) {
+      await prisma.vehicle.update({ where: { id: v.id }, data: { fleetCarId: car.id } });
+    }
   }
   return { configured: true, links, fleetOnly: cars.filter((c) => !used.has(c.id)) };
 }

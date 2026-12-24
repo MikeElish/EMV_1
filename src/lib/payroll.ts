@@ -25,6 +25,8 @@ export type PayrollLine = {
   /** The month's profit and the plan (not for drivers). */
   profit: number | null;
   plan: number | null;
+  /** Income earned by a driver in Taxi Logistics for the month. */
+  taxiIncome: number | null;
 };
 
 const rub = (k: number) => `${(k / 100).toLocaleString("ru-RU", { maximumFractionDigits: 0 })} ₽`;
@@ -46,16 +48,60 @@ export function accruedOf(salary: number, percent: number, profit: number) {
   return salary + Math.max(0, Math.round(((profit - plan) * percent) / 100));
 }
 
+export async function taxiIncomeOf(driverId: string, month: string) {
+  const [year, monthNumber] = month.split("-").map(Number);
+  if (!year || !monthNumber) return 0;
+  const start = new Date(`${month}-01T00:00:00+03:00`);
+  const nextMonth = monthNumber === 12 ? `${year + 1}-01` : `${year}-${String(monthNumber + 1).padStart(2, "0")}`;
+  const end = new Date(`${nextMonth}-01T00:00:00+03:00`);
+
+  const orders = await prisma.taxiOrder.findMany({
+    where: { driverId, date: { gte: start, lt: end } },
+    select: {
+      orderAmount: true,
+      tipAmount: true,
+      serviceCommission: true,
+      serviceVat: true,
+      parkCommission: true,
+      taxRetention: true,
+      fuelDeduction: true,
+      fineDeduction: true,
+      repairDeduction: true,
+    },
+  });
+  return orders.reduce(
+    (sum, order) =>
+      sum +
+      order.orderAmount +
+      order.tipAmount -
+      order.serviceCommission -
+      order.serviceVat -
+      order.parkCommission -
+      order.taxRetention -
+      order.fuelDeduction -
+      order.fineDeduction -
+      order.repairDeduction,
+    0
+  );
+}
+
 async function computed(user: { id: string; role: string; salary: number | null; salaryPercent: number | null }, month: string, output: number | null) {
   const salary = user.salary ?? 0;
   const percent = user.salaryPercent ?? 0;
   if (user.role === "DRIVER") {
-    const accrued = Math.round(((output ?? 0) * percent) / 100);
+    const taxiIncome = await taxiIncomeOf(user.id, month);
+    const effectiveOutput = output ?? taxiIncome;
+    const accrued = Math.round((effectiveOutput * percent) / 100);
     return {
       accrued,
-      calculation: output ? `${pct(percent)} от выработки ${rub(output)}` : `${pct(percent)} от выработки — укажите выработку`,
+      calculation: output
+        ? `${pct(percent)} от выработки ${rub(output)} (ручная выработка)`
+        : taxiIncome
+          ? `${pct(percent)} от дохода Логистики ${rub(taxiIncome)}`
+          : `${pct(percent)} от выработки — за месяц нет расчётов в Логистике`,
       profit: null,
       plan: null,
+      taxiIncome,
     };
   }
   const { from, to } = monthDays(month);
@@ -70,14 +116,22 @@ async function computed(user: { id: string; role: string; salary: number | null;
         : `прибыль ${rub(profit)} не выше плана ${rub(plan)}`
     );
   }
-  return { accrued, calculation: parts.join(" "), profit, plan };
+  return { accrued, calculation: parts.join(" "), profit, plan, taxiIncome: null };
 }
 
 /** The month's lines: the kept ones, and the rule for everyone with an Оклад or a %. */
 export async function payrollOf(month: string): Promise<PayrollLine[]> {
   const [staff, kept] = await Promise.all([
     prisma.user.findMany({
-      where: { role: { not: "CUSTOMER" }, OR: [{ salary: { gt: 0 } }, { salaryPercent: { gt: 0 } }, { payrollRows: { some: { month } } }] },
+      where: {
+        role: { not: "CUSTOMER" },
+        OR: [
+          { role: "DRIVER" },
+          { salary: { gt: 0 } },
+          { salaryPercent: { gt: 0 } },
+          { payrollRows: { some: { month } } },
+        ],
+      },
       select: { id: true, role: true, lastName: true, firstName: true, patronymic: true, login: true, salary: true, salaryPercent: true, position: true },
       orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
     }),
@@ -102,6 +156,7 @@ export async function payrollOf(month: string): Promise<PayrollLine[]> {
       saved: !!row,
       profit: auto.profit,
       plan: auto.plan,
+      taxiIncome: auto.taxiIncome,
     });
   }
   return lines;
@@ -121,7 +176,10 @@ export function monthsOf(from: string, to: string) {
   const [ty, tm] = to.slice(0, 7).split("-").map(Number);
   while (y < ty || (y === ty && m <= tm)) {
     out.push(`${y}-${String(m).padStart(2, "0")}`);
-    if (++m > 12) (m = 1), y++;
+    if (++m > 12) {
+      m = 1;
+      y++;
+    }
   }
   return out;
 }

@@ -9,6 +9,7 @@ import { Prisma } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { getMarkups } from "@/lib/price-settings";
 import { deliveryMethodFromNote, parseDeliveryNote } from "@/lib/delivery";
+import { orderMissingFromSuppliers } from "@/lib/order-status";
 import {
   COMPANY_PRICE_TYPE,
   manualOrderSchema,
@@ -471,6 +472,7 @@ export async function updateManualOrder(
     });
   });
 
+  await orderMissingFromSuppliers(orderId);
   revalidatePath("/admin/crm/orders");
   revalidatePath("/admin/crm/supplier-orders");
   revalidatePath("/shop/orders");

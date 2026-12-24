@@ -74,6 +74,8 @@ export function RepairDocumentsModal({
       <input
         ref={fileInputRef}
         type="file"
+        accept=".pdf,image/*"
+        capture="environment"
         onChange={handleFileChange}
         className="hidden"
       />

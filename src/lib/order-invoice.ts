@@ -78,7 +78,7 @@ export async function issueOrderInvoice(orderId: string, number?: string): Promi
   // logistics from supplier to our warehouse + delivery to client.
   const needed = new Map<string, number>();
   for (const i of order.items) needed.set(i.productId, (needed.get(i.productId) ?? 0) + i.quantity);
-  let days: number | null = null;
+  let days: number | null = 0;
   const qualities = new Set<string>();
   const logisticsSettings = await prisma.logisticsSetting.findMany({ select: { country: true, city: true, days: true } });
   for (const i of order.items) {
@@ -96,7 +96,7 @@ export async function issueOrderInvoice(orderId: string, number?: string): Promi
       if (supplierDays == null) itemDays = null;
       else itemDays = supplierDays + supplierLogisticsDays + clientTransportDays;
     }
-    if (itemDays == null) days = null;
+    if (itemDays === null) days = null;
     else if (days !== null) days = Math.max(days, itemDays);
   }
 

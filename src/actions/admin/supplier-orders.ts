@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { Prisma, OrderStatus, SupplierOrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { accessDenied, assignedManagerDenied, getMyAccess, ownerOnly, requireSection } from "@/lib/access-server";
-import { setLineStatuses } from "@/lib/order-status";
+import { freeStock, refreshOrder, setLineStatuses, type Db } from "@/lib/order-status";
 import { SHIPPED_STATUSES } from "@/lib/validators/orders";
 import { ORDER_STATUS_OF_SUPPLIER } from "@/lib/validators/supplier-orders";
 import {
@@ -16,7 +16,6 @@ import { addPurchaseFile } from "@/lib/supplier-purchases";
 import { ownerManualInputEnabled } from "@/lib/manual-input";
 import { priceWithSupplierLogistics } from "@/lib/supplier-pricing";
 import { parseSupplierCurrency } from "@/lib/supplier-currency";
-import { refreshOrder } from "@/lib/order-status";
 import { applyOrderSurcharges } from "@/lib/order-surcharge";
 import { companyTier } from "@/lib/customer-pricing";
 import { applyMarkup, markupOf, tierPrice } from "@/lib/pricing";
@@ -24,6 +23,14 @@ import { getMarkups } from "@/lib/price-settings";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 type PurchaseResult = { ok: true; message: string } | { ok: false; error: string };
+type ManualSupplierOrderTarget = {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  quantity: number;
+  remainingQuantity: number;
+  placeholderLineId: string | null;
+};
 
 const MAX_SHEET_ROWS = 20000;
 
@@ -55,7 +62,7 @@ async function supplierLinesAssignmentDenied(ids: string | string[]) {
 export async function getManualSupplierOrderFormData() {
   await requireSection("crm.supplier-orders", "view");
   if (!(await ownerManualInputEnabled())) throw new Error("Ручной ввод выключен в настройках сайта");
-  const [products, suppliers, buyerOrders] = await Promise.all([
+  const [products, suppliers] = await Promise.all([
     prisma.product.findMany({
       select: { id: true, sku: true, name: true, brand: true, stock: true, pricing: { select: { purchasePrice: true } } },
       orderBy: { name: "asc" },
@@ -65,27 +72,109 @@ export async function getManualSupplierOrderFormData() {
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
-    prisma.order.findMany({
-      where: { items: { some: { cancelled: false, status: { notIn: ["DONE", "CANCELLED"] } } } },
-      select: {
-        orderNumber: true,
-        customerName: true,
-        buyerCompany: { select: { name: true } },
-        createdAt: true,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 200,
-    }),
   ]);
   return {
     products: products.map((product) => ({ ...product, purchasePrice: product.pricing?.purchasePrice ?? 0 })),
     suppliers,
-    buyerOrders: buyerOrders.map((order) => ({
-      orderNumber: order.orderNumber,
-      customerName: order.buyerCompany?.name ?? order.customerName,
-      createdAt: order.createdAt.toISOString(),
-    })),
   };
+}
+
+async function manualSupplierOrderTargets(db: Db, productId: string): Promise<ManualSupplierOrderTarget[]> {
+  const items = await db.orderItem.findMany({
+    where: {
+      productId,
+      cancelled: false,
+      status: { in: ["CHECKING", "IN_PROGRESS"] },
+      product: { pendingRegistration: false },
+    },
+    select: {
+      id: true,
+      quantity: true,
+      status: true,
+      supplierOrderLines: {
+        select: {
+          id: true,
+          quantity: true,
+          supplierId: true,
+          offerId: true,
+          purchaseId: true,
+          status: true,
+        },
+      },
+      order: {
+        select: {
+          orderNumber: true,
+          customerName: true,
+          buyerCompany: { select: { name: true } },
+          createdAt: true,
+        },
+      },
+    },
+    orderBy: [{ order: { createdAt: "asc" } }, { id: "asc" }],
+  });
+  if (!items.length) return [];
+
+  const orderNumbers = [...new Set(items.map((item) => item.order.orderNumber))];
+  const legacyLines = await db.supplierOrderLine.findMany({
+    where: {
+      productId,
+      orderItemId: null,
+      forStock: false,
+      buyerOrderNumber: { in: orderNumbers },
+    },
+    select: { buyerOrderNumber: true },
+  });
+  const legacyOrderNumbers = new Set(
+    legacyLines.flatMap((line) => (line.buyerOrderNumber ? [line.buyerOrderNumber] : []))
+  );
+
+  const free = await freeStock(db, [productId]);
+  let available = Math.max(0, free.get(productId) ?? 0);
+  for (const item of items) {
+    if (item.status === "IN_PROGRESS") available += item.quantity;
+  }
+
+  const targets: ManualSupplierOrderTarget[] = [];
+  for (const item of items) {
+    const stockAvailable = Math.min(available, item.quantity);
+    available -= stockAvailable;
+    const needed = item.quantity - stockAvailable;
+    const placeholderLine = item.supplierOrderLines.find(
+      (line) => !line.supplierId && !line.offerId && !line.purchaseId && line.status === "TO_CHECK"
+    );
+    const alreadyAllocated = item.supplierOrderLines.reduce((sum, line) => {
+      const isUnassignedPlaceholder =
+        !line.supplierId && !line.offerId && !line.purchaseId && line.status === "TO_CHECK";
+      return sum + (isUnassignedPlaceholder ? 0 : line.quantity);
+    }, 0);
+    const remainingQuantity = Math.max(0, needed - alreadyAllocated);
+    if (remainingQuantity <= 0 || legacyOrderNumbers.has(item.order.orderNumber)) continue;
+    targets.push({
+      id: item.id,
+      orderNumber: item.order.orderNumber,
+      customerName: item.order.buyerCompany?.name ?? item.order.customerName,
+      quantity: item.quantity,
+      remainingQuantity,
+      placeholderLineId: placeholderLine?.id ?? null,
+    });
+  }
+  return targets;
+}
+
+export async function getManualSupplierOrderTargets(productId: string) {
+  await requireSection("crm.supplier-orders", "view");
+  if (!(await ownerManualInputEnabled())) throw new Error("Ручной ввод выключен в настройках сайта");
+  if (typeof productId !== "string" || !productId || productId.length > 200) {
+    throw new Error("Некорректный товар");
+  }
+  const targets = await manualSupplierOrderTargets(prisma, productId);
+  return targets.map((target) => ({
+    id: target.id,
+    orderNumber: target.orderNumber,
+    customerName: target.customerName,
+    quantity: target.quantity,
+    remainingQuantity: target.remainingQuantity,
+  }));
 }
 
 export async function addManualSupplierOrderLine(
@@ -102,52 +191,77 @@ export async function addManualSupplierOrderLine(
   if (!(await ownerManualInputEnabled())) return { ok: false, error: "Добавлять позиции может владелец при включённом ручном вводе" };
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100_000) return { ok: false, error: "Укажите количество от 1 до 100 000" };
   if (!Number.isInteger(price) || price < 0 || price > 1_000_000_000) return { ok: false, error: "Укажите цену в копейках, не меньше нуля" };
-  if (typeof purchaseTarget !== "string" || purchaseTarget.length > 120) {
+  if (typeof purchaseTarget !== "string" || purchaseTarget.length > 220) {
     return { ok: false, error: "Некорректная привязка закупки" };
   }
   const target = purchaseTarget.trim();
   const forStock = target === "warehouse";
-  const normalizedBuyerOrderNumber = target.startsWith("order:") ? target.slice("order:".length).trim() : "";
-  if (target && !forStock && !normalizedBuyerOrderNumber) {
-    return { ok: false, error: "Выберите заказ покупателя или «На склад»" };
+  const orderItemId = target.startsWith("item:") ? target.slice("item:".length).trim() : "";
+  if (target && !forStock && !orderItemId) {
+    return { ok: false, error: "Выберите позицию заказа покупателя или «На склад»" };
   }
-  if (normalizedBuyerOrderNumber.length > 100) {
-    return { ok: false, error: "Номер заказа покупателя не должен превышать 100 символов" };
-  }
-  if (normalizedBuyerOrderNumber) {
-    const buyerOrder = await prisma.order.findUnique({
-      where: {
-        orderNumber: normalizedBuyerOrderNumber,
-        items: { some: { cancelled: false, status: { notIn: ["DONE", "CANCELLED"] } } },
-      },
-      select: { orderNumber: true },
-    });
-    if (!buyerOrder) return { ok: false, error: "Выберите заказ с незавершёнными позициями" };
-  }
+  if (orderItemId.length > 200) return { ok: false, error: "Некорректная позиция заказа покупателя" };
 
-  const [product, supplier] = await Promise.all([
-    prisma.product.findUnique({ where: { id: productId }, select: { id: true } }),
-    supplierId ? prisma.company.findUnique({
-      where: { id: supplierId },
-      select: { id: true, isOwn: true, supplierProfile: { select: { logisticsMarkupPercent: true } } },
-    }) : Promise.resolve(null),
-  ]);
-  if (!product) return { ok: false, error: "Товар не найден" };
-  if (supplierId && (!supplier || supplier.isOwn)) return { ok: false, error: "Поставщик не найден" };
+  const result = await prisma.$transaction(async (tx) => {
+    const [product, supplier] = await Promise.all([
+      tx.product.findUnique({ where: { id: productId }, select: { id: true } }),
+      supplierId ? tx.company.findUnique({
+        where: { id: supplierId },
+        select: { id: true, isOwn: true, supplierProfile: { select: { logisticsMarkupPercent: true } } },
+      }) : Promise.resolve(null),
+    ]);
+    if (!product) return { ok: false as const, error: "Товар не найден" };
+    if (supplierId && (!supplier || supplier.isOwn)) return { ok: false as const, error: "Поставщик не найден" };
 
-  await prisma.supplierOrderLine.create({
-    data: {
+    const orderTarget = orderItemId
+      ? (await manualSupplierOrderTargets(tx, productId)).find((candidate) => candidate.id === orderItemId) ?? null
+      : null;
+    if (orderItemId && !orderTarget) {
+      return { ok: false as const, error: "Потребность в этой позиции уже закрыта или изменилась" };
+    }
+    if (orderTarget && quantity > orderTarget.remainingQuantity) {
+      return {
+        ok: false as const,
+        error: `Для заказа № ${orderTarget.orderNumber} сейчас требуется не более ${orderTarget.remainingQuantity} шт.`,
+      };
+    }
+
+    const lineData = {
       productId,
       supplierId: supplier?.id ?? null,
       quantity,
       price: priceWithSupplierLogistics(price, supplier?.supplierProfile?.logisticsMarkupPercent ?? 0),
       quotedPrice: price,
-      buyerOrderNumber: normalizedBuyerOrderNumber || null,
+      buyerOrderNumber: orderTarget?.orderNumber ?? null,
       forStock,
-      status: "TO_ORDER",
-    },
+      orderItemId: orderTarget?.id ?? null,
+      status: "TO_ORDER" as const,
+      noOffer: false,
+    };
+    if (orderTarget?.placeholderLineId) {
+      const updated = await tx.supplierOrderLine.updateMany({
+        where: {
+          id: orderTarget.placeholderLineId,
+          productId,
+          orderItemId: orderTarget.id,
+          supplierId: null,
+          offerId: null,
+          purchaseId: null,
+          status: "TO_CHECK",
+        },
+        data: lineData,
+      });
+      if (updated.count !== 1) {
+        return { ok: false as const, error: "Строка закупки уже изменена. Обновите страницу и повторите попытку." };
+      }
+    } else {
+      await tx.supplierOrderLine.create({ data: lineData });
+    }
+    return { ok: true as const };
   });
+  if (!result.ok) return result;
   revalidatePath("/admin/crm/supplier-orders");
+  revalidatePath("/admin/crm/orders");
   revalidatePath("/admin/warehouse/replenishment");
   return { ok: true };
 }

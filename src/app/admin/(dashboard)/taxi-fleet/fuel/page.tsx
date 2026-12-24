@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { FuelTable } from "@/components/admin/FuelTable";
 import { listFleetDrivers, isFleetConfigured } from "@/lib/yandex-fleet-data";
+import { getMyAccess, requireSection } from "@/lib/access-server";
 
 /** Driver names to suggest: park drivers on the site, in Яндекс.Флот and from earlier receipts. */
 async function driverNames(previous: string[]) {
@@ -22,8 +23,11 @@ async function driverNames(previous: string[]) {
 }
 
 export default async function FuelPage() {
+  await requireSection("taxi.fuel", "view");
+  const me = await getMyAccess();
   const [receipts, vehicles] = await Promise.all([
     prisma.fuelReceipt.findMany({
+      where: me?.role === "DRIVER" ? { driverId: me.userId } : undefined,
       include: { vehicle: { select: { brand: true, model: true, licensePlate: true } } },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     }),

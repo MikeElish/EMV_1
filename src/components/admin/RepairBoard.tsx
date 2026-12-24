@@ -24,6 +24,7 @@ import { CrmTableScroll, STICKY_THEAD } from "@/components/admin/CrmTableFrame";
 import { DeleteButton } from "@/components/admin/DeleteButton";
 import { RepairDocumentsModal } from "@/components/admin/RepairDocumentsModal";
 import { Modal } from "@/components/Modal";
+import { uploadRepairDocument } from "@/actions/admin/repairs";
 
 export type RepairLineRow = {
   id: string;
@@ -92,6 +93,7 @@ function RepairModal({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [file, setFile] = useState<File | null>(null);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -108,7 +110,19 @@ function RepairModal({
         note: value("note"),
       });
       if (!result.ok) setError(result.error);
-      else onSaved(result.id);
+      else {
+        if (file) {
+          const upload = new FormData();
+          upload.set("repairId", result.id);
+          upload.set("file", file);
+          const uploaded = await uploadRepairDocument(upload);
+          if (!uploaded.ok) {
+            setError(uploaded.error);
+            return;
+          }
+        }
+        onSaved(result.id);
+      }
     });
   }
 
@@ -176,6 +190,17 @@ function RepairModal({
         <label className="block">
           Комментарий
           <textarea name="note" rows={2} defaultValue={repair?.note ?? ""} className={inputClass} />
+        </label>
+        <label className="block">
+          Файл ремонта
+          <input
+            type="file"
+            accept=".pdf,image/*"
+            capture="environment"
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            className="mt-1 block w-full text-sm file:mr-3 file:rounded-md file:border file:border-foreground/20 file:px-3 file:py-1.5"
+          />
+          <span className="mt-1 block text-xs text-foreground/40">На телефоне откроется камера или галерея.</span>
         </label>
         {vehicles.length === 0 && (
           <p className="text-foreground/50">Сначала добавьте технику во вкладке «Техника».</p>

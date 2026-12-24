@@ -150,7 +150,7 @@ export async function updateProduct(
   } else if (chosen) {
     parsed.data.purchasePrice = chosen.price;
     parsed.data.supplierId = chosen.supplierId ?? undefined;
-  } else if (offers.length > 0) {
+  } else if (offers.some((offer) => !offer.noOffer)) {
     return { ok: false, error: "Сначала укажите предложение с ценой в разделе «Проценка»" };
   }
 

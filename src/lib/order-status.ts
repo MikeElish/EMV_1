@@ -199,6 +199,13 @@ export async function orderMissingFromSuppliers(orderId: string, productIds?: st
   });
   if (!lines.length) return;
   const left = await freeStock(prisma, lines.map((l) => l.productId));
+  const existingSupplierLines = await prisma.supplierOrderLine.findMany({
+    where: { orderItemId: { in: lines.map((line) => line.id) }, status: { not: "DELIVERED" } },
+    select: { orderItemId: true },
+  });
+  const existingItemIds = new Set(
+    existingSupplierLines.flatMap((line) => (line.orderItemId ? [line.orderItemId] : []))
+  );
   for (const line of lines) {
     if (line.status === "IN_PROGRESS") {
       left.set(line.productId, (left.get(line.productId) ?? 0) + line.quantity);
@@ -208,7 +215,7 @@ export async function orderMissingFromSuppliers(orderId: string, productIds?: st
     const free = Math.max(0, left.get(line.productId) ?? 0);
     const missing = line.quantity - Math.min(free, line.quantity);
     left.set(line.productId, free - (line.quantity - missing));
-    if (missing <= 0) continue;
+    if (missing <= 0 || existingItemIds.has(line.id)) continue;
     const supplier = { supplier: { select: { supplierProfile: { select: { logisticsMarkupPercent: true } } } } };
     const directOffer = line.offerId
       ? await prisma.supplierOffer.findFirst({

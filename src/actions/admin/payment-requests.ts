@@ -26,11 +26,16 @@ function revalidate() {
 /** Loaded when the card opens: companies and orders. */
 export async function getPaymentRequestFormData() {
   await requireSection(SECTION, "view");
-  const [companies, orders] = await Promise.all([
+  const [companies, orders, employees] = await Promise.all([
     prisma.company.findMany({ where: { isOwn: false }, select: { id: true, name: true, inn: true, kpp: true }, orderBy: { name: "asc" } }),
     prisma.order.findMany({ select: { id: true, orderNumber: true, customerName: true }, orderBy: { createdAt: "desc" }, take: 1000 }),
+    prisma.user.findMany({
+      where: { role: { not: "CUSTOMER" } },
+      select: { id: true, lastName: true, firstName: true, patronymic: true, login: true },
+      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    }),
   ]);
-  return { companies, orders };
+  return { companies, orders, employees };
 }
 export type PaymentRequestFormData = Awaited<ReturnType<typeof getPaymentRequestFormData>>;
 
@@ -62,8 +67,11 @@ export async function savePaymentRequest(formData: FormData): Promise<ActionResu
   }
   const existing = input.id ? await prisma.paymentRequest.findUnique({ where: { id: input.id }, select: { id: true, managerId: true, inn: true } }) : null;
   if (input.id && !existing) return { ok: false, error: "Заявка не найдена" };
-  if (existing?.managerId && input.companyId) return { ok: false, error: "Заявка менеджеру не может быть привязана к контрагенту" };
-  if (!input.companyId && !existing?.managerId) return { ok: false, error: "Выберите контрагента" };
+  const isSalary = input.purposeCategory === "SALARY";
+  const employeeId = isSalary ? input.managerId ?? existing?.managerId ?? null : null;
+  if (isSalary && !employeeId) return { ok: false, error: "Выберите сотрудника" };
+  if (!isSalary && existing?.managerId && input.companyId) return { ok: false, error: "Заявка сотруднику не может быть привязана к контрагенту" };
+  if (!isSalary && !input.companyId && !existing?.managerId) return { ok: false, error: "Выберите контрагента" };
   const company = input.companyId
     ? await prisma.company.findUnique({ where: { id: input.companyId }, select: { inn: true } })
     : null;
@@ -72,8 +80,9 @@ export async function savePaymentRequest(formData: FormData): Promise<ActionResu
   if (file instanceof File && file.size > MAX_FILE_SIZE) return { ok: false, error: "Файл больше 20 МБ" };
 
   const data = {
-    companyId: input.companyId || null,
-    inn: company?.inn ?? existing?.inn ?? null,
+    companyId: isSalary ? null : input.companyId || null,
+    managerId: employeeId,
+    inn: isSalary ? null : company?.inn ?? existing?.inn ?? null,
     orderId: input.orderId || null,
     amount,
     vatPercent,
@@ -99,9 +108,11 @@ export async function setPaymentRequestStatus(id: string, status: string): Promi
   const request = await prisma.paymentRequest.findUnique({ where: { id: String(id) } });
   if (!request) return { ok: false, error: "Заявка не найдена" };
   if (status === "Оплачено" && request.status !== "Оплачено") {
-    // Paid from its fund -- only while the fund holds enough.
-    const can = await fundCanPay(request.fund, request.amount);
-    if (!can.ok) return can;
+    // Salary and employee payments are not blocked by the month's fund snapshot.
+    if (!request.managerId && request.purposeCategory !== "SALARY") {
+      const can = await fundCanPay(request.fund, request.amount);
+      if (!can.ok) return can;
+    }
   }
   if (status === "Оплачено") await markRequestPaid(request.id);
   else {

@@ -92,6 +92,41 @@ function rowArrayToRecord(row: unknown[]): Record<string, string> {
   return record;
 }
 
+function importColumnIndexes(header: unknown[]): number[] {
+  const keys = new Map<string, RegExp>([
+    ["brand", /^(бренд|производитель)$/],
+    ["name", /^наименование/],
+    ["sku", /^артикул( товара)?$/],
+    ["stock", /^(количество в наличии|количество|остаток)$/],
+    ["purchasePrice", /^(цена закупки|закупочная цена)$/],
+    ["retailPrice", /^(цена розничная|розничная цена)$/],
+    ["wholesalePrice", /^(цена оптовая|оптовая цена)$/],
+    ["dealerPrice", /^(цена дилерская|дилерская цена)$/],
+    ["supplier", /^поставщик/],
+    ["categorySlug", /^категория/],
+    ["machineType", /^тип машины/],
+    ["compatibleWith", /^модель машины/],
+    ["description", /^описание/],
+    ["images", /^(картинка|изображение)/],
+  ]);
+  const indexes = new Map<string, number>();
+  header.forEach((value, index) => {
+    const label = String(value ?? "").trim().replace(/^\uFEFF/, "").toLowerCase();
+    for (const [key, pattern] of keys) {
+      if (pattern.test(label)) {
+        indexes.set(key, index);
+        break;
+      }
+    }
+  });
+
+  const required = ["brand", "name", "sku", "categorySlug"];
+  if (!required.every((key) => indexes.has(key))) {
+    return IMPORT_COLUMN_ORDER.map((_, index) => index);
+  }
+  return IMPORT_COLUMN_ORDER.map((key) => indexes.get(key) ?? -1);
+}
+
 async function parseFileToRows(file: File): Promise<unknown[][]> {
   const isExcel = /\.xlsx?$/i.test(file.name);
   if (isExcel) {
@@ -126,8 +161,10 @@ export async function analyzeImportFile(formData: FormData): Promise<ImportAnaly
   }
 
   // First row is always treated as a human-readable label row and skipped —
-  // columns are matched by position, not by header text.
+  // standard headers identify columns; unrecognized/custom headers retain the
+  // legacy positional format.
   const dataRows = rows.slice(1);
+  const columnIndexes = importColumnIndexes(rows[0] ?? []);
 
   const [categories, suppliers] = await Promise.all([prisma.category.findMany(), getSuppliers()]);
   const resolveCategory = buildCategoryLookup(categories);
@@ -141,7 +178,7 @@ export async function analyzeImportFile(formData: FormData): Promise<ImportAnaly
     const row = dataRows[i];
     if (row.every((cell) => cell === "" || cell == null)) continue; // skip blank rows
 
-    const record = rowArrayToRecord(row);
+    const record = rowArrayToRecord(columnIndexes.map((index) => (index < 0 ? "" : row[index])));
     const parsed = csvRowSchema.safeParse(record);
     if (!parsed.success) {
       errors.push({ row: rowNumber, message: parsed.error.issues[0]?.message ?? "Некорректная строка" });
@@ -166,8 +203,8 @@ export async function analyzeImportFile(formData: FormData): Promise<ImportAnaly
       continue;
     }
 
-    const supplierId = resolveSupplier(parsed.data.supplier);
-    if (!supplierId) {
+    const supplierId = parsed.data.supplier ? resolveSupplier(parsed.data.supplier) : undefined;
+    if (parsed.data.supplier && !supplierId) {
       errors.push({
         row: rowNumber,
         message: `Поставщик '${parsed.data.supplier}' не найден (нужна компания с ролью «Поставщик» — укажите её ИНН или название)`,
@@ -177,10 +214,11 @@ export async function analyzeImportFile(formData: FormData): Promise<ImportAnaly
 
     validRows.push({
       ...parsed.data,
+      purchasePrice: parsed.data.purchasePrice ?? 0,
       brand,
       rowNumber,
       categoryId: category.id,
-      supplierId,
+      supplierId: supplierId ?? "",
     });
   }
 
@@ -252,8 +290,10 @@ export async function commitImportRows(rows: AnalyzedRow[]): Promise<ImportSumma
       purchasePrice,
       retailPrice: saleOrMarkup(row.retailPrice, markups.retailMarkup),
       dealerPrice: saleOrMarkup(row.dealerPrice, markups.dealerMarkup),
-      supplierId: row.supplierId,
+      tenderPrice: saleOrMarkup(undefined, markups.tenderMarkup),
+      supplierId: row.supplierId || null,
     };
+    const hasOffer = Boolean(row.supplierId && purchasePrice > 0);
 
     const data = {
       name: row.name,
@@ -263,6 +303,7 @@ export async function commitImportRows(rows: AnalyzedRow[]): Promise<ImportSumma
       stock: row.stock,
       categoryId: category.id,
       brand: row.brand || null,
+      noOffer: !hasOffer,
       images: await resolveImportImages(splitList(row.images)),
       attributes: Object.keys(attributes).length > 0 ? attributes : undefined,
     };
@@ -275,21 +316,32 @@ export async function commitImportRows(rows: AnalyzedRow[]): Promise<ImportSumma
           where: { sku: row.sku },
           data: {
             ...data,
+            ...(hasOffer ? {} : { isActive: true }),
             ...(restocked ? { newArrivalAt: importedAt } : {}),
             pricing: { upsert: { create: pricing, update: pricing } },
           },
         });
         if (restocked) restockedIds.push(existing.id);
-        await recordOffer(prisma, existing.id, { supplierId: pricing.supplierId, price: pricing.purchasePrice });
+        if (hasOffer) {
+          await recordOffer(prisma, existing.id, { supplierId: row.supplierId, price: purchasePrice });
+        } else {
+          await prisma.supplierOffer.updateMany({
+            where: { productId: existing.id },
+            data: { noOffer: true, selected: false },
+          });
+        }
         updated++;
       } else {
         await prisma.product.create({
           data: {
             sku: row.sku,
             newArrivalAt: importedAt,
+            isActive: true,
             ...data,
             pricing: { create: pricing },
-            offers: { create: { supplierId: pricing.supplierId, price: pricing.purchasePrice, selected: true } },
+            ...(hasOffer
+              ? { offers: { create: { supplierId: row.supplierId, price: purchasePrice, selected: true } } }
+              : {}),
           },
         });
         created++;

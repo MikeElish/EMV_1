@@ -8,7 +8,16 @@ import {
   uploadOrderDocumentFile,
   deleteOrderDocumentFile,
 } from "@/lib/order-document-storage";
-import { applyPaymentTerms, DELIVERY_SERVICE_ID, refreshOrder, releaseAwaitingSupply, setLineStatuses, targetLines } from "@/lib/order-status";
+import {
+  applyPaymentTerms,
+  DELIVERY_SERVICE_ID,
+  initialLineStatuses,
+  orderMissingFromSuppliers,
+  refreshOrder,
+  releaseAwaitingSupply,
+  setLineStatuses,
+  targetLines,
+} from "@/lib/order-status";
 import { absorbDeliveryFee } from "@/lib/delivery-fee";
 import { sendDeliveryChangeLetter } from "@/lib/order-notifications";
 import { issueOrderInvoice } from "@/lib/order-invoice";
@@ -196,7 +205,6 @@ export async function addOrderItem(
   if (!product) return { ok: false, error: "Товар не найден" };
   if (offerId && !offer) return { ok: false, error: "Выбранное предложение поставщика недоступно" };
 
-  const { initialLineStatuses } = await import("@/lib/order-status");
   const [status] = await initialLineStatuses([{ productId, quantity }], order.deferred);
   const deliveryMethod = order.items[0]?.deliveryMethod ?? null;
 
@@ -213,6 +221,7 @@ export async function addOrderItem(
       deliveryMethod,
     },
   });
+  await orderMissingFromSuppliers(orderId, [productId]);
   await refreshOrder(prisma, orderId);
   await applyOrderSurcharges(orderId);
   revalidateOrders();

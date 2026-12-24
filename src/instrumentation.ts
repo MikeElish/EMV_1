@@ -1,5 +1,10 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // The server has no IPv6 route; prefer IPv4 so mail (IMAP/SMTP) and
+    // external APIs don't try unreachable AAAA records first.
+    const { setDefaultResultOrder } = await import("node:dns");
+    setDefaultResultOrder("ipv4first");
+
     // Summary letters about changed order lines, every 5 minutes.
     const { startLineStatusDigestTimer } = await import("@/lib/order-notifications");
     startLineStatusDigestTimer();
@@ -24,5 +29,8 @@ export async function register() {
     // Оплата по СБП and чеки АТОЛ: pending ones looked up every 2 minutes.
     const { startSbpTimer } = await import("@/lib/sbp");
     startSbpTimer();
+    // Яндекс.Флот: check completed orders every hour.
+    const { startYandexFleetSyncTimer } = await import("@/lib/yandex-fleet-orders");
+    startYandexFleetSyncTimer();
   }
 }

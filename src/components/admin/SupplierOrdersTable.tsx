@@ -480,8 +480,6 @@ export function SupplierOrdersTable({
                     <td className="whitespace-nowrap py-2 pr-4">
                       {r.forStock ? (
                         <span>На склад</span>
-                      ) : r.buyerOrderNumber ? (
-                        <span>{r.buyerOrderNumber}</span>
                       ) : r.orderNumber ? (
                         <Link
                           href={`/admin/crm/orders?orderNumber=${encodeURIComponent(r.orderNumber)}`}
@@ -489,6 +487,8 @@ export function SupplierOrdersTable({
                         >
                           {r.orderNumber}
                         </Link>
+                      ) : r.buyerOrderNumber ? (
+                        <span>{r.buyerOrderNumber}</span>
                       ) : (
                         <span className="text-foreground/40">—</span>
                       )}

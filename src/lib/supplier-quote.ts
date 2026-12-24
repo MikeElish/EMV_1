@@ -1,7 +1,10 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
+import type { OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { currencyByCountry, parseSupplierCurrency, type SupplierCurrency } from "@/lib/supplier-currency";
+
+export const SUPPLIER_REQUEST_ORDER_STATUSES = ["CHECKING", "IN_PROGRESS"] satisfies OrderStatus[];
 
 export type SupplierQuoteRow = {
   productId: string;
@@ -52,7 +55,7 @@ export async function loadSupplierQuote(token: string): Promise<SupplierQuoteCon
           orderNumber: true,
           manager: { select: { email: true, login: true } },
           items: {
-            where: { cancelled: false, status: "CHECKING" },
+            where: { cancelled: false, status: { in: SUPPLIER_REQUEST_ORDER_STATUSES } },
             select: { productId: true, quantity: true },
           },
         },

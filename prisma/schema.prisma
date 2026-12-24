@@ -155,22 +155,22 @@ model SupplierOffer {
 }
 
 model PartnerStock {
-  id          String        @id @default(cuid())
-  supplierId  String
-  productId   String?
-  offerId     String?
-  brand       String?
-  name        String?
-  sku         String?
-  quantity    Int?
-  price       Int?
-  total       Int?
-  source      String        @default("MANUAL")
-  updatedAt   DateTime      @updatedAt
-  createdAt   DateTime      @default(now())
-  supplier    Company       @relation(fields: [supplierId], references: [id], onDelete: Cascade)
-  product     Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
-  offer       SupplierOffer? @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  id         String         @id @default(cuid())
+  supplierId String
+  productId  String?
+  offerId    String?
+  brand      String?
+  name       String?
+  sku        String?
+  quantity   Int?
+  price      Int?
+  total      Int?
+  source     String         @default("MANUAL")
+  updatedAt  DateTime       @updatedAt
+  createdAt  DateTime       @default(now())
+  supplier   Company        @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  product    Product?       @relation(fields: [productId], references: [id], onDelete: SetNull)
+  offer      SupplierOffer? @relation(fields: [offerId], references: [id], onDelete: SetNull)
 
   @@unique([supplierId, sku])
   @@index([supplierId])
@@ -325,27 +325,27 @@ model Task {
 }
 
 model LogisticsRequest {
-  id                String                 @id @default(cuid())
-  number            Int                    @unique @default(autoincrement())
-  type              LogisticsRequestType
-  status            LogisticsRequestStatus @default(PENDING)
-  counterpartyId    String?
-  address           String?
-  fileName          String?
-  fileUrl           String?
-  documentKind      String?
-  cost              Int?
-  executorId        String?
-  orderId           String?
+  id                 String                 @id @default(cuid())
+  number             Int                    @unique @default(autoincrement())
+  type               LogisticsRequestType
+  status             LogisticsRequestStatus @default(PENDING)
+  counterpartyId     String?
+  address            String?
+  fileName           String?
+  fileUrl            String?
+  documentKind       String?
+  cost               Int?
+  executorId         String?
+  orderId            String?
   supplierPurchaseId String?
-  executedAt        DateTime?
-  createdAt         DateTime               @default(now())
-  updatedAt         DateTime               @updatedAt
+  executedAt         DateTime?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
 
-  counterparty      Company?               @relation("LogisticsRequestCounterparty", fields: [counterpartyId], references: [id])
-  executor          User?                  @relation("LogisticsRequestExecutor", fields: [executorId], references: [id])
-  order             Order?                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  supplierPurchase  SupplierPurchase?      @relation(fields: [supplierPurchaseId], references: [id], onDelete: Cascade)
+  counterparty     Company?          @relation("LogisticsRequestCounterparty", fields: [counterpartyId], references: [id])
+  executor         User?             @relation("LogisticsRequestExecutor", fields: [executorId], references: [id])
+  order            Order?            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  supplierPurchase SupplierPurchase? @relation(fields: [supplierPurchaseId], references: [id], onDelete: Cascade)
 
   @@index([counterpartyId])
   @@index([executorId])
@@ -354,48 +354,48 @@ model LogisticsRequest {
 }
 
 model Order {
-  id                 String             @id @default(cuid())
-  orderNumber        String             @unique
-  customerName       String
-  customerPhone      String
-  customerEmail      String?
-  deliveryNote       String?
-  status             OrderStatus        @default(AWAITING_PAYMENT)
-  totalAmount        BigInt
-  deliveryFee        Int                @default(0)
-  deliveryPaidByRecipient Boolean     @default(true)
-  comment            String?
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
-  deliveryDate       DateTime?
-  paid               Boolean            @default(false)
-  userId             String?
-  shippedAt          DateTime?
-  plannedPaymentDate DateTime?
-  deferred           Boolean            @default(false)
-  invoiceRef         String?
-  invoiceNumber      String?
-  invoiceDate        DateTime?
-  handover           String?
-  handoverAt         DateTime?
-  handoverNote       String?
-  termsAcceptedAt    DateTime?
-  managerId          String?
-  buyerCompanyId     String?
-  bankTransactions   BankTransaction[]
-  cashReceipts       CashReceipt[]
-  claims             Claim[]
-  extraCosts         ExtraCost[]
-  buyerCompany       Company?           @relation("OrderBuyerCompany", fields: [buyerCompanyId], references: [id])
-  manager            User?              @relation("OrderManager", fields: [managerId], references: [id])
-  user               User?              @relation(fields: [userId], references: [id])
-  documents          OrderDocument[]
-  items              OrderItem[]
-  payments           Payment[]
-  paymentRequests    PaymentRequest[]
-  priceRequests      PriceRequest[]
-  supplierPurchases  SupplierPurchase[]
-  logisticsRequests  LogisticsRequest[]
+  id                      String             @id @default(cuid())
+  orderNumber             String             @unique
+  customerName            String
+  customerPhone           String
+  customerEmail           String?
+  deliveryNote            String?
+  status                  OrderStatus        @default(AWAITING_PAYMENT)
+  totalAmount             BigInt
+  deliveryFee             Int                @default(0)
+  deliveryPaidByRecipient Boolean            @default(true)
+  comment                 String?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+  deliveryDate            DateTime?
+  paid                    Boolean            @default(false)
+  userId                  String?
+  shippedAt               DateTime?
+  plannedPaymentDate      DateTime?
+  deferred                Boolean            @default(false)
+  invoiceRef              String?
+  invoiceNumber           String?
+  invoiceDate             DateTime?
+  handover                String?
+  handoverAt              DateTime?
+  handoverNote            String?
+  termsAcceptedAt         DateTime?
+  managerId               String?
+  buyerCompanyId          String?
+  bankTransactions        BankTransaction[]
+  cashReceipts            CashReceipt[]
+  claims                  Claim[]
+  extraCosts              ExtraCost[]
+  buyerCompany            Company?           @relation("OrderBuyerCompany", fields: [buyerCompanyId], references: [id])
+  manager                 User?              @relation("OrderManager", fields: [managerId], references: [id])
+  user                    User?              @relation(fields: [userId], references: [id])
+  documents               OrderDocument[]
+  items                   OrderItem[]
+  payments                Payment[]
+  paymentRequests         PaymentRequest[]
+  priceRequests           PriceRequest[]
+  supplierPurchases       SupplierPurchase[]
+  logisticsRequests       LogisticsRequest[]
 
   @@index([status])
   @@index([userId])
@@ -567,18 +567,18 @@ model CashboxSettings {
 }
 
 model User {
-  id                    String            @id @default(cuid())
+  id                    String             @id @default(cuid())
   lastName              String?
   firstName             String?
   patronymic            String?
-  login                 String            @unique
+  login                 String             @unique
   passwordHash          String
-  email                 String?           @unique
+  email                 String?            @unique
   phone                 String?
   role                  Role
   companyId             String?
-  createdAt             DateTime          @default(now())
-  updatedAt             DateTime          @updatedAt
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
   defaultDeliveryMethod DeliveryMethod?
   defaultSettlement     String?
   defaultStreet         String?
@@ -591,10 +591,10 @@ model User {
   emailCodeHash         String?
   emailCodeExpiresAt    DateTime?
   emailCodeSentAt       DateTime?
-  emailCodeAttempts     Int               @default(0)
+  emailCodeAttempts     Int                @default(0)
   mailSenderName        String?
   mailSignature         String?
-  mailPageSize          Int               @default(30)
+  mailPageSize          Int                @default(30)
   mailSignatureLogo     Bytes?
   mailSignatureLogoType String?
   personalDataConsentAt DateTime?
@@ -603,20 +603,25 @@ model User {
   position              String?
   salary                Int?
   bonusSettlements      BonusSettlement[]
-  managedCompanies      Company[]         @relation("CompanyManager")
-  extraCosts            ExtraCost[]       @relation("ExtraCostEmployee")
+  managedCompanies      Company[]          @relation("CompanyManager")
+  extraCosts            ExtraCost[]        @relation("ExtraCostEmployee")
   mailRules             MailRule[]
   mailRuleState         MailRuleState?
-  managedOrders         Order[]           @relation("OrderManager")
+  managedOrders         Order[]            @relation("OrderManager")
   orders                Order[]
   PaymentRequest        PaymentRequest[]
   payrollRows           PayrollRow[]
   logisticsRequests     LogisticsRequest[] @relation("LogisticsRequestExecutor")
+  taxiOrders            TaxiOrder[]        @relation("TaxiOrderDriver")
+  taxiShifts            TaxiShift[]        @relation("TaxiShiftDriver")
   tasksCreated          Task[]             @relation("TaskCreator")
   tasksAssigned         Task[]             @relation("TaskAssignee")
-  company               Company?          @relation("CompanyUsers", fields: [companyId], references: [id])
+  company               Company?           @relation("CompanyUsers", fields: [companyId], references: [id])
   employee              Employee?
   invitation            UserInvitation?
+  fleetDriverId         String?            @unique
+  fleetFine             FleetFine[]        @relation("FleetFineDriver")
+  fuelReceipts          FuelReceipt[]      @relation("FuelReceiptDriver")
 
   @@index([role])
   @@index([companyId])
@@ -643,9 +648,9 @@ enum EmploymentType {
 }
 
 model Employee {
-  id             String        @id @default(cuid())
-  employeeNumber String?       @unique
-  userId         String        @unique
+  id             String         @id @default(cuid())
+  employeeNumber String?        @unique
+  userId         String         @unique
   lastName       String?
   firstName      String?
   patronymic     String?
@@ -655,9 +660,9 @@ model Employee {
   contractNumber String?
   startDate      DateTime?
   endDate        DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
@@ -691,6 +696,97 @@ model YandexFleetSettings {
   clientId  String
   apiKeyEnc String
   updatedAt DateTime @updatedAt
+}
+
+model TaxiCalculationSettings {
+  id                     Int      @id @default(1)
+  fuelRetentionPercent   Int      @default(50)
+  firstShiftFrom         String   @default("10:00")
+  firstShiftTo           String   @default("22:00")
+  secondShiftFrom        String   @default("22:00")
+  secondShiftTo          String   @default("10:00")
+  taxiServicePercent     Float    @default(20)
+  cargoServicePercent    Float    @default(20.03)
+  serviceVatPercent      Float    @default(4.4)
+  taxiParkOrderPercent   Float    @default(50)
+  taxiParkProfitPercent  Float    @default(50)
+  cargoParkOrderPercent  Float    @default(50)
+  cargoParkProfitPercent Float    @default(50)
+  updatedAt              DateTime @updatedAt
+}
+
+enum FleetFineType {
+  INTERNAL
+  EXTERNAL
+}
+
+model FleetFine {
+  id        String        @id @default(cuid())
+  type      FleetFineType
+  number    String
+  date      DateTime
+  amount    Int
+  driverId  String?
+  fileName  String?
+  fileUrl   String?
+  note      String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  driver    User?         @relation("FleetFineDriver", fields: [driverId], references: [id], onDelete: SetNull)
+
+  @@index([date])
+  @@index([type])
+  @@index([driverId])
+}
+
+enum TaxiOrderType {
+  YANDEX
+  TAXI
+  CARGO
+  INTERNAL
+}
+
+model TaxiOrder {
+  id                 String        @id @default(cuid())
+  number             String        @unique
+  type               TaxiOrderType
+  date               DateTime
+  shiftId            String?
+  driverId           String?
+  driverName         String
+  originAddress      String?
+  destinationAddress String?
+  customerPhone      String?
+  cargoDescription   String?
+  tariffCategory     String?
+  fleetOrderId       String?
+  fleetOrderUrl      String?
+  mapUrl             String?
+  workStartedAt      DateTime?
+  workFinishedAt     DateTime?
+  orderAmount        Int           @default(0)
+  tipAmount          Int           @default(0)
+  cashAmount         Int           @default(0)
+  cashlessAmount     Int           @default(0)
+  serviceCommission  Int           @default(0)
+  serviceVat         Int           @default(0)
+  parkCommission     Int           @default(0)
+  taxRetention       Int           @default(0)
+  fuelDeduction      Int           @default(0)
+  fineDeduction      Int           @default(0)
+  repairDeduction    Int           @default(0)
+  comment            String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  driver             User?         @relation("TaxiOrderDriver", fields: [driverId], references: [id], onDelete: SetNull)
+  shift              TaxiShift?    @relation("TaxiShiftOrders", fields: [shiftId], references: [id], onDelete: SetNull)
+
+  @@index([date])
+  @@index([driverId])
+  @@index([driverName])
+  @@index([type])
+  @@index([fleetOrderId])
+  @@index([shiftId])
 }
 
 model GlonassSettings {
@@ -774,10 +870,58 @@ model Vehicle {
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
   leasingMonthly Int?
+  fleetCarId     String?           @unique
   fuelReceipts   FuelReceipt[]
   repairs        Repair[]
   documents      VehicleDocument[]
+  taxiShifts     TaxiShift[]
 
+  @@index([status])
+}
+
+enum TaxiShiftType {
+  FIRST
+  SECOND
+  FREE
+}
+
+enum TaxiShiftStatus {
+  PLANNED
+  WORKED
+  ABSENT
+  CANCELLED
+}
+
+model TaxiShiftSettings {
+  id         Int      @id @default(1)
+  firstFrom  String   @default("10:00")
+  firstTo    String   @default("22:00")
+  secondFrom String   @default("22:00")
+  secondTo   String   @default("10:00")
+  updatedAt  DateTime @updatedAt
+}
+
+model TaxiShift {
+  id        String          @id @default(cuid())
+  date      DateTime
+  type      TaxiShiftType
+  status    TaxiShiftStatus @default(PLANNED)
+  vehicleId String
+  driverId  String
+  startAt   DateTime
+  endAt     DateTime
+  comment   String?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  vehicle   Vehicle         @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driver    User            @relation("TaxiShiftDriver", fields: [driverId], references: [id], onDelete: Cascade)
+  orders    TaxiOrder[]     @relation("TaxiShiftOrders")
+
+  @@unique([date, type, vehicleId])
+  @@unique([date, type, driverId])
+  @@index([date])
+  @@index([vehicleId])
+  @@index([driverId])
   @@index([status])
 }
 
@@ -795,6 +939,7 @@ model VehicleDocument {
 model FuelReceipt {
   id            String   @id @default(cuid())
   date          DateTime
+  driverId      String?
   driverName    String
   vehicleId     String
   fuelType      FuelType
@@ -808,9 +953,11 @@ model FuelReceipt {
   fileUrl       String
   createdAt     DateTime @default(now())
   vehicle       Vehicle  @relation(fields: [vehicleId], references: [id])
+  driver        User?    @relation("FuelReceiptDriver", fields: [driverId], references: [id], onDelete: SetNull)
 
   @@index([date])
   @@index([vehicleId])
+  @@index([driverId])
 }
 
 model DriverApplication {
@@ -964,24 +1111,24 @@ model RepairDocument {
 ///  * reply's table becomes offers; a day without one -- a reminder; two days --
 ///  * the summary to the shop's mailbox (src/lib/price-requests.ts).
 model PriceRequest {
-  id                String             @id @default(cuid())
+  id                String                 @id @default(cuid())
   orderId           String
   supplierId        String
   email             String
   contactName       String?
   items             Json
   messageId         String?
-  sentAt            DateTime           @default(now())
+  sentAt            DateTime               @default(now())
   remindedAt        DateTime?
   answeredAt        DateTime?
   answerNote        String?
   summarySentAt     DateTime?
   answerBody        String?
   answerReviewedAt  DateTime?
-  tokenHash         String?            @unique
+  tokenHash         String?                @unique
   managerNotifiedAt DateTime?
-  order             Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  supplier          Company            @relation("PriceRequestSupplier", fields: [supplierId], references: [id], onDelete: Cascade)
+  order             Order                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  supplier          Company                @relation("PriceRequestSupplier", fields: [supplierId], references: [id], onDelete: Cascade)
   lines             PriceRequestLine[]
   files             SupplierProposalFile[]
 
@@ -1003,11 +1150,11 @@ model PriceRequestLine {
 }
 
 model SupplierProposalFile {
-  id             String      @id @default(cuid())
+  id             String       @id @default(cuid())
   priceRequestId String
   fileName       String
   fileUrl        String
-  createdAt      DateTime    @default(now())
+  createdAt      DateTime     @default(now())
   priceRequest   PriceRequest @relation(fields: [priceRequestId], references: [id], onDelete: Cascade)
 
   @@index([priceRequestId])
@@ -1089,22 +1236,22 @@ model BankTransaction {
 ///  * without one), sent with an Excel sheet; the supplier's invoice from the
 ///  * reply makes them «Требуется оплата» (src/lib/supplier-purchases.ts).
 model SupplierPurchase {
-  id             String                 @id @default(cuid())
-  number         Int                    @unique @default(autoincrement())
-  supplierId     String
-  orderId        String?
-  email          String?
-  contactName    String?
-  messageId      String?
-  invoiceTokenHash String?               @unique
-  sentAt         DateTime?
-  invoiceAt      DateTime?
-  createdAt      DateTime               @default(now())
-  paymentRequest PaymentRequest?
-  lines          SupplierOrderLine[]
-  order          Order?                 @relation(fields: [orderId], references: [id])
-  supplier       Company                @relation("SupplierPurchaseSupplier", fields: [supplierId], references: [id], onDelete: Cascade)
-  files          SupplierPurchaseFile[]
+  id                String                 @id @default(cuid())
+  number            Int                    @unique @default(autoincrement())
+  supplierId        String
+  orderId           String?
+  email             String?
+  contactName       String?
+  messageId         String?
+  invoiceTokenHash  String?                @unique
+  sentAt            DateTime?
+  invoiceAt         DateTime?
+  createdAt         DateTime               @default(now())
+  paymentRequest    PaymentRequest?
+  lines             SupplierOrderLine[]
+  order             Order?                 @relation(fields: [orderId], references: [id])
+  supplier          Company                @relation("SupplierPurchaseSupplier", fields: [supplierId], references: [id], onDelete: Cascade)
+  files             SupplierPurchaseFile[]
   logisticsRequests LogisticsRequest[]
 
   @@index([supplierId])
@@ -1254,17 +1401,17 @@ model TaxSettings {
 }
 
 model BonusSettlement {
-  id             String          @id @default(cuid())
-  managerId      String
-  companyId      String
-  periodFrom     DateTime
-  periodTo       DateTime
-  bonusOverride  Int?
-  issueAmount    Int?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  manager        User            @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  id              String           @id @default(cuid())
+  managerId       String
+  companyId       String
+  periodFrom      DateTime
+  periodTo        DateTime
+  bonusOverride   Int?
+  issueAmount     Int?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  manager         User             @relation(fields: [managerId], references: [id], onDelete: Cascade)
   paymentRequests PaymentRequest[]
 
   @@unique([managerId, companyId, periodFrom, periodTo])

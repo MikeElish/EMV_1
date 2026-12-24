@@ -76,10 +76,12 @@ export const ACCESS_GROUPS: AccessGroup[] = [
       { key: "taxi.driver-applications", label: "Заявки водителей", path: "/admin/taxi-fleet/driver-applications" },
       { key: "taxi.tech", label: "Техника", path: "/admin/taxi-fleet/tech" },
       { key: "taxi.dispatch", label: "Диспетчерская", path: "/admin/taxi-fleet/dispatch" },
+      { key: "taxi.schedule", label: "График смен", path: "/admin/taxi-fleet/schedule" },
       { key: "taxi.glonass", label: "ГЛОНАСС", path: "/admin/taxi-fleet/glonass" },
       { key: "taxi.fuel", label: "Заправки", path: "/admin/taxi-fleet/fuel" },
       { key: "taxi.repair", label: "Ремонт", path: "/admin/taxi-fleet/repair" },
       { key: "taxi.logistics", label: "Логистика", path: "/admin/taxi-fleet/logistics" },
+      { key: "taxi.settings", label: "Настройки", path: "/admin/taxi-fleet/settings" },
     ],
   },
   {
