@@ -83,6 +83,47 @@ model NewsletterInvite {
   createdAt DateTime  @default(now())
 }
 
+model NewsletterCampaign {
+  id            String                     @id @default(cuid())
+  subject       String
+  bodyText      String
+  bodyHtml      String
+  imageUrl      String?
+  imageName     String?
+  senderName    String?
+  extraEmails   String                     @default("")
+  includeSubscribers Boolean                @default(true)
+  sentAt        DateTime?
+  totalCount    Int                        @default(0)
+  sentCount     Int                        @default(0)
+  failedCount   Int                        @default(0)
+  status        String                     @default("draft")
+  createdById   String?
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+  createdBy     User?                      @relation("NewsletterCampaignCreator", fields: [createdById], references: [id])
+  recipients    NewsletterCampaignRecipient[]
+
+  @@index([status])
+  @@index([sentAt])
+}
+
+model NewsletterCampaignRecipient {
+  id          String               @id @default(cuid())
+  campaignId  String
+  email       String
+  name        String?
+  status      String               @default("pending")
+  error       String?
+  sentAt      DateTime?
+  createdAt   DateTime             @default(now())
+  campaign    NewsletterCampaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@index([email])
+}
+
+
 model StoragePlace {
   warehouseRef String
   itemRef      String
@@ -604,6 +645,7 @@ model User {
   tasksAssigned         Task[]             @relation("TaskAssignee")
   company               Company?          @relation("CompanyUsers", fields: [companyId], references: [id])
   invitation            UserInvitation?
+  newsletterCampaigns   NewsletterCampaign[] @relation("NewsletterCampaignCreator")
 
   @@index([role])
   @@index([companyId])

@@ -8,11 +8,15 @@ import { formatShopPrice } from "@/lib/money";
 import { TableSearchInput } from "@/components/admin/TableSearchInput";
 import { CrmTableScroll, STICKY_THEAD } from "@/components/admin/CrmTableFrame";
 import { Modal } from "@/components/Modal";
+import { CampaignTools } from "@/components/admin/NewsletterCampaignTools";
+
+export { CampaignTools };
 
 const TABS = [
   { key: "subscribers", label: "Подписчики" },
   { key: "invites", label: "Приглашения" },
   { key: "arrivals", label: "Поступления" },
+  { key: "campaigns", label: "Рассылки" },
 ] as const;
 
 export function NewsletterTabs({ tab }: { tab: string }) {

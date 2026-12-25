@@ -11,9 +11,11 @@ export type SiteMail = {
   cc?: string;
   /** Where «Ответить» goes, when not to the site's mailbox. */
   replyTo?: string;
-  attachments?: { filename: string; content: Buffer }[];
+  attachments?: { filename: string; content: Buffer; cid?: string }[];
   /** Message-ID of the letter this one follows (a reminder in the same thread). */
   inReplyTo?: string;
+  /** Extra headers for newsletters / transactional mail. */
+  headers?: Record<string, string>;
 };
 
 /**
@@ -33,11 +35,12 @@ export async function sendSiteMail(mail: SiteMail): Promise<string> {
     auth: { user: settings.login, pass: decryptSecret(settings.passwordEnc) },
   });
 
-  const { inReplyTo, ...letter } = withSignature(mail, settings.senderEmail);
+  const { inReplyTo, headers, ...letter } = withSignature(mail, settings.senderEmail);
   const info = await transport.sendMail({
     from: { name: settings.senderName || "EMV", address: settings.senderEmail },
     ...letter,
     ...(inReplyTo ? { inReplyTo, references: inReplyTo } : {}),
+    ...(headers ? { headers } : {}),
   });
   return info.messageId;
 }

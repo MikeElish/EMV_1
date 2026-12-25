@@ -5,7 +5,8 @@ import { getMoscowDayRangeUtc } from "@/lib/order-number";
 import { absoluteUrl } from "@/lib/site";
 import { CrmPage } from "@/components/admin/CrmTableFrame";
 import { NewsletterTable } from "@/components/admin/NewsletterTable";
-import { ArrivalsList, InvitesTable, NewsletterTabs, type Invitee } from "@/components/admin/NewsletterTools";
+import { ArrivalsList, CampaignTools, InvitesTable, NewsletterTabs, type Invitee } from "@/components/admin/NewsletterTools";
+import { listCampaigns } from "@/actions/admin/newsletter-campaign";
 
 const ARRIVAL_DAYS = 30;
 
@@ -39,7 +40,7 @@ function recentArrivals() {
 
 export default async function CrmNewsletterPage({ searchParams }: PageProps<"/admin/crm/newsletter">) {
   const { tab: rawTab } = await searchParams;
-  const tab = rawTab === "invites" || rawTab === "arrivals" ? rawTab : "subscribers";
+  const tab = rawTab === "invites" || rawTab === "arrivals" || rawTab === "campaigns" ? rawTab : "subscribers";
   const subscribers = await prisma.newsletterSubscriber.findMany({ orderBy: { consentAt: "desc" } });
   const statusOf = new Map(
     subscribers.map((s) => [s.email, s.unsubscribedAt ? "unsubscribed" : s.confirmedAt ? "active" : "pending"] as const)
@@ -75,6 +76,9 @@ export default async function CrmNewsletterPage({ searchParams }: PageProps<"/ad
         products={products.map((p) => ({ ...p, url: absoluteUrl(`/shop/product/${p.slug}`), newArrivalAt: p.newArrivalAt.toISOString() }))}
       />
     );
+  } else if (tab === "campaigns") {
+    const campaigns = await listCampaigns();
+    content = <CampaignTools campaigns={campaigns} />;
   } else {
     const users = await prisma.user.findMany({
       where: { email: { in: subscribers.map((s) => s.email) } },
